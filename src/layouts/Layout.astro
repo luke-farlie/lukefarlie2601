@@ -6,9 +6,11 @@ import { getContent } from '../lib/sanity'
 
 interface Props { title?: string; description?: string; image?: string }
 const { title, description, image } = Astro.props
-const { settings } = await getContent()
+const { settings } = await getContent(Astro.locals.sanity)
 const pageTitle = title ? `${title} | Luke Farlie` : 'Luke Farlie'
 const summary = description ?? settings.description
+const preview = !!Astro.locals.sanity
+const path = Astro.url.pathname.replace(/^\/preview/, '') || '/'
 ---
 <!doctype html>
 <html lang="en-GB">
@@ -23,9 +25,9 @@ const summary = description ?? settings.description
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/fonts/L10-Regular.woff2" as="font" type="font/woff2" crossorigin />
-    <ClientRouter />
+    {preview ? <meta name="robots" content="noindex" /> : <ClientRouter />}
   </head>
-  <body class="min-h-dvh text-base antialiased sm:text-lg" data-home={Astro.url.pathname === '/' ? '' : undefined}>
+  <body class="min-h-dvh text-base antialiased sm:text-lg" data-home={path === '/' ? '' : undefined}>
     <a href="#main" class="btn sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-20">Skip to content</a>
     <div id="terrain" class="pointer-events-none fixed inset-0 -z-10 opacity-25 transition-opacity duration-700 in-data-home:opacity-100" aria-hidden="true" transition:persist></div>
     <Header />

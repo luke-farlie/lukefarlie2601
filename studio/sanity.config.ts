@@ -1,6 +1,16 @@
 import { defineConfig } from 'sanity'
 import { structureTool } from 'sanity/structure'
+import { defineLocations, presentationTool } from 'sanity/presentation'
 import { schemaTypes, SINGLETONS } from './schema'
+
+// Where Presentation frames the site. Change this when the site gets its own domain.
+const previewOrigin = process.env.SANITY_STUDIO_PREVIEW_ORIGIN || 'https://lukefarlie2601.vercel.app'
+
+const entryLocation = (base: string) => defineLocations({
+  select: { title: 'title', slug: 'slug.current' },
+  resolve: doc => doc?.slug ? { locations: [{ title: doc.title || doc.slug, href: `/preview/${base}/${doc.slug}/` }] } : null
+})
+const page = (title: string, href: string) => defineLocations({ locations: [{ title, href }] })
 
 export default defineConfig({
   name: 'lukefarlie',
@@ -16,6 +26,17 @@ export default defineConfig({
         S.listItem().title('Contact').child(S.document().schemaType('contact').documentId('contact')),
         S.listItem().title('Site settings & order').child(S.document().schemaType('siteSettings').documentId('siteSettings'))
       ])
+    }),
+    presentationTool({
+      previewUrl: { initial: `${previewOrigin}/preview/`, previewMode: { enable: '/api/preview' } },
+      resolve: {
+        locations: {
+          project: entryLocation('work'),
+          lab: entryLocation('lab'),
+          contact: page('Contact', '/preview/contact/'),
+          siteSettings: page('Home', '/preview/')
+        }
+      }
     })
   ],
   schema: { types: schemaTypes },

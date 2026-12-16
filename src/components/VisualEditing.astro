@@ -1,0 +1,28 @@
+---
+// Only the /preview/ route renders this; the static pages never ship it
+---
+<script>
+  import { enableVisualEditing } from '@sanity/visual-editing'
+
+  // No client data layer: reload on edits. `history` lets the Studio drive navigation.
+  enableVisualEditing({
+    refresh: () => (location.reload(), new Promise<void>(() => {})),
+    history: {
+      subscribe: navigate => {
+        navigate({ type: 'replace', url: location.pathname + location.search })
+        return () => {}
+      },
+      update: update => {
+        if (update.type === 'pop') return history.back()
+        const url = update.url.startsWith('/preview') ? update.url : `/preview${update.url}`
+        if (url !== location.pathname + location.search) location.assign(url)
+      }
+    }
+  })
+
+  // keep in-site links on drafts instead of the published pages
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a[href^="/"]')) {
+    const href = a.getAttribute('href')!
+    if (!href.startsWith('/preview/')) a.setAttribute('href', `/preview${href}`)
+  }
+</script>

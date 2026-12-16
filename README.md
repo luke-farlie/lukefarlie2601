@@ -25,6 +25,11 @@ in both, then `npm run setup`.
 The content came across from Contentful with `npm run content` then `npm --prefix studio run import`.
 Don't re-run the import: it replaces documents and would overwrite later Studio edits.
 
+## Live preview
+
+In the Studio, open **Presentation**. It frames `/preview/*`, which renders drafts on demand.
+The preview address is in `studio/sanity.config.ts`: change it when the site moves to its own domain.
+
 ## Vercel
 
 Framework preset Astro, defaults for build and output.
@@ -33,6 +38,7 @@ Framework preset Astro, defaults for build and output.
 |---|---|
 | `PUBLIC_SANITY_PROJECT_ID` | `n0iycrzm` |
 | `PUBLIC_SANITY_DATASET` | `production` |
+| `SANITY_API_READ_TOKEN` | Viewer token, for live preview (added by the Sanity integration) |
 
 Publishing needs a rebuild: create a Deploy Hook (Settings > Git), then run
 `VERCEL_DEPLOY_HOOK_URL=<hook> npx sanity blueprints deploy`. Pass the variable on every later deploy,

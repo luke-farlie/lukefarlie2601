@@ -1,4 +1,4 @@
-import { createClient } from '@sanity/client'
+import { createClient, type SanityClient } from '@sanity/client'
 import { createImageUrlBuilder } from '@sanity/image-url'
 import type { PortableTextBlock } from '@portabletext/types'
 
@@ -84,7 +84,9 @@ async function load(): Promise<Content> {
 }
 
 let cache: Promise<Content> | undefined
-export const getContent = () => (import.meta.env.DEV ? load() : (cache ??= load()))
+/** Pass the preview client to read drafts; without it, published content. */
+export const getContent = (preview?: SanityClient) =>
+  preview ? preview.fetch<Content>(QUERY) : import.meta.env.DEV ? load() : (cache ??= load())
 
 /** Sized image URL; `ratio` (w/h) crops around the Sanity hotspot. */
 export function imageUrl(picture: Picture, width: number, ratio?: number) {

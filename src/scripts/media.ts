@@ -25,7 +25,7 @@ function setup(wrapper: HTMLElement) {
   })
 }
 
-document.addEventListener('astro:page-load', () => {
+function init() {
   observer?.disconnect()
   observer = new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) {
@@ -42,4 +42,8 @@ document.addEventListener('astro:page-load', () => {
     setup(wrapper)
     observer.observe(wrapper)
   }
-})
+}
+
+// draft preview has no ClientRouter, so astro:page-load never fires there
+if (document.querySelector('meta[name="astro-view-transitions-enabled"]')) document.addEventListener('astro:page-load', init)
+else init()

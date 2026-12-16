@@ -1,0 +1,30 @@
+---
+// Draft versions of the static pages, rendered on demand for the Studio's Presentation tool
+import VisualEditing from '../../components/VisualEditing.astro'
+import Detail from '../../components/Detail.astro'
+import Home from '../index.astro'
+import Contact from '../contact.astro'
+import Work from '../work/index.astro'
+import Lab from '../lab/index.astro'
+import { getContent } from '../../lib/sanity'
+import { isPreview, previewClient } from '../../lib/preview'
+
+export const prerender = false
+
+Astro.response.headers.set('Cache-Control', 'private, no-store')
+// The cookie only exists inside the Studio's frame, so send anyone else there to sign in
+if (!(await isPreview(Astro.cookies))) {
+  return Astro.redirect(`https://lukefarlie.sanity.studio/presentation?preview=${encodeURIComponent(Astro.url.pathname)}`, 302)
+}
+// Every getContent() below (layout and pages) reads this per-request draft client
+const client = (Astro.locals.sanity = previewClient())
+
+const path = (Astro.params.path ?? '').replace(/\/+$/, '')
+const Page = { '': Home, contact: Contact, work: Work, lab: Lab }[path]
+const [, base, slug] = path.match(/^(work|lab)\/([^/]+)$/) ?? []
+const content = base ? await getContent(client) : undefined
+const entry = (base === 'work' ? content?.allWork : content?.allLab)?.find(e => e.slug === slug)
+if (!Page && !entry) return new Response('Not found', { status: 404 })
+---
+{Page ? <Page /> : <Detail entry={entry!} base={base as 'work' | 'lab'} />}
+<VisualEditing />

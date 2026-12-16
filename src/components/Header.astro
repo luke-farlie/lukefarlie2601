@@ -5,7 +5,7 @@ const links = [
   { href: '/lab/', label: 'Lab' },
   { href: '/contact/', label: 'Contact' }
 ]
-const path = Astro.url.pathname
+const path = Astro.url.pathname.replace(/^\/preview/, '') || '/'
 const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWith(href.slice(0, -1)))
 ---
 <header class="absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 py-4 sm:px-6 xl:px-[4vw] xl:py-[3vw]">
