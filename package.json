@@ -35,5 +35,10 @@
     "@types/node": "^24.19.5",
     "@types/three": "^0.187.0",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "path-to-regexp@6": "^6.3.0",
+    "tar": "^8.1.9",
+    "css-what": "^8.1.0"
   }
 }
