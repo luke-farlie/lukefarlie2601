@@ -1,0 +1,11 @@
+---
+import Layout from '../layouts/Layout.astro'
+import { getContent } from '../lib/sanity'
+const { settings } = await getContent()
+---
+<Layout>
+  <div class="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 text-center">
+    <h1 class="max-w-[16ch] text-display leading-[1.1] text-balance motion-safe:animate-rise">{settings.homeTitle ?? 'Crafting all things digital'}</h1>
+    <a href="/work/" class="link link-hover py-3 motion-safe:animate-rise [animation-delay:120ms]">{settings.homeCta ?? 'View projects'}</a>
+  </div>
+</Layout>

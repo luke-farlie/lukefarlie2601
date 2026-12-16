@@ -1,0 +1,52 @@
+---
+import { PortableText } from 'astro-portabletext'
+import Layout from '../layouts/Layout.astro'
+import Media from './Media.astro'
+import { imageUrl, type Entry } from '../lib/sanity'
+
+interface Props { entry: Entry; base: 'work' | 'lab' }
+const { entry, base } = Astro.props
+const facts = [
+  ['Client', entry.client],
+  ['Agency', entry.agency],
+  ['Role', entry.role],
+  [(entry.awards?.length ?? 0) > 1 ? 'Awards' : 'Award', entry.awards?.join(', ')],
+  ['Tags', entry.tags?.join(', ')]
+].filter(([, value]) => value) as [string, string][]
+const media = [entry.showreel, ...(entry.media ?? [])].filter(item => !!item?.url)
+---
+<Layout title={entry.seoTitle || entry.title} description={entry.seoDescription || entry.lead} image={entry.cover && imageUrl(entry.cover, 1200, 1.91)}>
+  <article class="mx-auto max-w-[1200px] px-4 pt-32 pb-24 sm:px-6 lg:pt-40 lg:pb-40">
+    <div class="max-w-[60ch] motion-safe:animate-rise">
+      <h1 class="mb-6 text-title sm:mb-8">{entry.title}</h1>
+      {entry.lead && <p class="text-lead text-secondary">{entry.lead}</p>}
+      {entry.body && entry.body.length > 0 && (
+        <div class="mt-6 space-y-4 text-secondary [&_a]:underline [&_h2]:text-lead [&_h2]:text-base-content [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
+          <PortableText value={entry.body} />
+        </div>
+      )}
+    </div>
+
+    {(facts.length > 0 || entry.website) && (
+      <div class="mt-12 flex flex-wrap items-end justify-between gap-8 border-t border-base-300 pt-8 motion-safe:animate-rise [animation-delay:80ms]">
+        <dl class="grid grid-cols-2 gap-x-12 gap-y-6 text-base sm:flex sm:flex-wrap">
+          {facts.map(([term, value]) => (
+            <div>
+              <dt>{term}</dt>
+              <dd class="mt-1 text-secondary">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {entry.website && <a class="btn btn-outline" href={entry.website} target="_blank" rel="noopener">Visit website</a>}
+      </div>
+    )}
+
+    <div class="mt-16 flex flex-col gap-10 motion-safe:animate-rise [animation-delay:160ms] sm:mt-24 sm:gap-20">
+      {media.map((item, index) => <Media item={item!} eager={index === 0} />)}
+    </div>
+
+    <p class="mt-20 text-center sm:mt-28">
+      <a href={`/${base}/`} class="link link-hover inline-block py-3">{base === 'work' ? 'View projects' : 'View lab'}</a>
+    </p>
+  </article>
+</Layout>

@@ -1,0 +1,20 @@
+---
+import { PortableText } from 'astro-portabletext'
+import Layout from '../layouts/Layout.astro'
+import { getContent } from '../lib/sanity'
+const { contact } = await getContent()
+---
+<Layout title="Contact" description={contact.lead}>
+  <div class="mx-auto max-w-[1200px] px-4 pt-32 pb-24 sm:px-6 lg:pt-40">
+    <div class="max-w-[60ch]">
+      <h1 class="mb-10 text-title leading-tight motion-safe:animate-rise">{contact.title ?? 'Contact'}</h1>
+      <div class="space-y-6 text-lead text-secondary motion-safe:animate-rise [animation-delay:80ms]">
+        {contact.lead && <p>{contact.lead}</p>}
+        {contact.body && <PortableText value={contact.body} />}
+      </div>
+      <ul class="mt-10 flex flex-wrap gap-x-8 gap-y-2 motion-safe:animate-rise [animation-delay:160ms] sm:gap-x-12">
+        {contact.links?.map(({ label, url }) => <li><a class="link link-hover inline-block py-3" href={url}>{label}</a></li>)}
+      </ul>
+    </div>
+  </div>
+</Layout>

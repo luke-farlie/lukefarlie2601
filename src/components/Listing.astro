@@ -1,0 +1,17 @@
+---
+import Layout from '../layouts/Layout.astro'
+import Card from './Card.astro'
+import type { Entry } from '../lib/sanity'
+
+interface Props { title: string; base: 'work' | 'lab'; entries: Entry[] }
+const { title, base, entries } = Astro.props
+---
+<Layout title={title}>
+  <div class="mx-auto max-w-[1200px] px-4 pt-32 pb-24 sm:px-6 lg:pt-40 lg:pb-40">
+    <h1 class="mb-10 text-title motion-safe:animate-rise sm:mb-16">{title}</h1>
+    <ul class="grid gap-x-16 gap-y-12 sm:grid-cols-2 sm:gap-y-16 lg:gap-x-32 lg:gap-y-24">
+      {entries.map((entry, index) => <Card {entry} {base} {index} />)}
+    </ul>
+    {entries.length === 0 && <p class="text-secondary">Nothing published yet.</p>}
+  </div>
+</Layout>

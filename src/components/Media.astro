@@ -1,0 +1,39 @@
+---
+import { imageUrl, srcset, type MediaItem } from '../lib/sanity'
+
+interface Props { item: MediaItem; eager?: boolean }
+const { item, eager = false } = Astro.props
+const WIDTHS = [480, 960, 1440, 2400]
+---
+<figure>
+  {item._type === 'mediaVideo' ? (
+    <div class="relative aspect-video bg-base-200" data-video>
+      <video
+        class="size-full object-cover"
+        src={item.url}
+        poster={item.poster && imageUrl(item.poster, 1440)}
+        aria-label={item.alt}
+        muted loop playsinline preload="none" controls
+      ></video>
+      <button type="button" class="btn btn-square absolute right-3 bottom-3 size-11" aria-label="Play video" hidden>
+        <svg class="size-4 fill-current" viewBox="0 0 16 16" aria-hidden="true">
+          <path data-icon="play" d="M3 1l11 7-11 7z" />
+          <path data-icon="pause" d="M3 2h3v12H3zm7 0h3v12h-3z" />
+        </svg>
+      </button>
+    </div>
+  ) : (
+    <img
+      class="h-auto w-full bg-base-200"
+      src={imageUrl(item, 1440)}
+      srcset={srcset(item, WIDTHS)}
+      sizes="(min-width: 1200px) 1152px, 100vw"
+      width={item.width}
+      height={item.height}
+      alt={item.alt ?? ''}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+    />
+  )}
+  {item.caption && <figcaption class="mt-3 max-w-[60ch] text-base text-secondary">{item.caption}</figcaption>}
+</figure>

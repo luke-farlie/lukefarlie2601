@@ -1,0 +1,11 @@
+---
+import Detail from '../../components/Detail.astro'
+import { getContent, type Entry } from '../../lib/sanity'
+
+export async function getStaticPaths() {
+  const { allLab } = await getContent()
+  return allLab.map(entry => ({ params: { slug: entry.slug }, props: { entry } }))
+}
+const { entry } = Astro.props as { entry: Entry }
+---
+<Detail {entry} base="lab" />

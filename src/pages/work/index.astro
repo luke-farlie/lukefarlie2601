@@ -1,0 +1,6 @@
+---
+import Listing from '../../components/Listing.astro'
+import { getContent } from '../../lib/sanity'
+const { work } = await getContent()
+---
+<Listing title="Work" base="work" entries={work} />

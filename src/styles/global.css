@@ -1,0 +1,48 @@
+@import "tailwindcss";
+@plugin "daisyui" { themes: false; }
+@plugin "daisyui/theme" {
+  name: "luke";
+  default: true;
+  color-scheme: dark;
+  --color-base-100: #010101;
+  --color-base-200: #141414;
+  --color-base-300: #262626;
+  --color-base-content: #ffffff;
+  --color-primary: #ffffff;
+  --color-primary-content: #010101;
+  --color-secondary: #9e9e9e;
+  --color-secondary-content: #010101;
+  --color-accent: #ffdd00;
+  --color-accent-content: #010101;
+  --color-neutral: #262626;
+  --color-neutral-content: #ffffff;
+  --color-info: #7dd3fc;
+  --color-info-content: #010101;
+  --color-success: #86efac;
+  --color-success-content: #010101;
+  --color-warning: #ffdd00;
+  --color-warning-content: #010101;
+  --color-error: #fca5a5;
+  --color-error-content: #010101;
+  --radius-selector: 0;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --radius-field: 0;
+  --radius-box: 0;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@font-face { font-family: "L10"; font-weight: 400; font-display: swap; src: url("/fonts/L10-Regular.woff2") format("woff2"), url("/fonts/L10-Regular.woff") format("woff"); }
+@font-face { font-family: "L10"; font-weight: 600; font-display: swap; src: url("/fonts/L10-SemiBold.woff2") format("woff2"), url("/fonts/L10-SemiBold.woff") format("woff"); }
+
+@theme {
+  --font-sans: "L10", ui-sans-serif, system-ui, sans-serif;
+  --text-display: clamp(3.125rem, 1.79rem + 4.44vw, 5.125rem);
+  --text-title: clamp(2rem, 1.58rem + 1.39vw, 2.625rem);
+  --text-lead: clamp(1.125rem, 0.88rem + 0.83vw, 1.5rem);
+  --ease-luke: cubic-bezier(0.14, 1, 0.34, 1);
+  --animate-rise: rise 1.1s var(--ease-luke) both;
+  @keyframes rise { from { opacity: 0; transform: translateY(3rem); } }
+}

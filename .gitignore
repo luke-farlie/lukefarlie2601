@@ -1,0 +1,15 @@
+.claude/
+CLAUDE.md
+AGENTS.md
+.agents/
+node_modules/
+dist/
+.astro/
+.vercel/
+.env
+.env.*
+!.env.example
+src/data/local.json
+migration.ndjson
+.DS_Store
+studio/.sanity/
