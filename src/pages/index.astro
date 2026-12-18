@@ -7,8 +7,9 @@ const { settings, work } = await getContent(Astro.locals.sanity)
 ---
 <Layout>
   <HeroExperiment title={settings.homeTitle ?? 'Crafting all things digital'} cta={settings.homeCta ?? 'View projects'} />
+  <div class="home-content" data-home-content>
   {work.length > 0 && (
-    <section class="relative bg-base-100 px-6 py-20 sm:px-[4vw] sm:py-28" aria-labelledby="selected-work">
+    <section class="relative px-6 py-20 sm:px-[4vw] sm:py-24" aria-labelledby="selected-work" data-home-reveal>
       <div class="mb-10 flex flex-wrap items-baseline justify-between gap-4">
         <h2 id="selected-work" class="text-title">Selected work</h2>
         <a href="/work/" class="link link-hover">All projects ↗</a>
@@ -18,4 +19,35 @@ const { settings, work } = await getContent(Astro.locals.sanity)
       </ul>
     </section>
   )}
+  </div>
 </Layout>
+
+<style>
+  /* The scroll-flight hero and all following homepage modules share the same
+     uninterrupted black backdrop. Each future module can opt into the reveal. */
+  .home-content { position:relative; z-index:1; margin-top:-9svh; background:#080808; min-height:9svh; }
+  .home-content [data-home-reveal] { transition:opacity .72s cubic-bezier(.2,.7,.25,1),transform .85s cubic-bezier(.2,.7,.25,1); }
+  .home-content[data-reveal-ready] [data-home-reveal]:not([data-revealed]) { opacity:0; transform:translateY(35px); }
+  @media (prefers-reduced-motion: reduce) {
+    .home-content { margin-top:0; min-height:0; }
+    .home-content[data-reveal-ready] [data-home-reveal] { opacity:1; transform:none; transition:none; }
+  }
+</style>
+<script>
+  let observer:IntersectionObserver|undefined
+  let current:HTMLElement|undefined
+  function revealHome(){
+    const content=document.querySelector<HTMLElement>('[data-home-content]')
+    if(!content||content===current)return
+    observer?.disconnect();current=content
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches||!('IntersectionObserver' in window))return
+    observer=new IntersectionObserver(entries=>{
+      for(const entry of entries)if(entry.isIntersecting){entry.target.setAttribute('data-revealed','');observer?.unobserve(entry.target)}
+    },{rootMargin:'0px 0px -4% 0px',threshold:.025})
+    content.querySelectorAll('[data-home-reveal]').forEach(el=>{if(el.getBoundingClientRect().top<window.innerHeight*.96)el.setAttribute('data-revealed','');else observer?.observe(el)})
+    content.setAttribute('data-reveal-ready','')
+  }
+  revealHome()
+  document.addEventListener('astro:page-load',revealHome)
+  document.addEventListener('astro:before-swap',()=>{observer?.disconnect();current=undefined})
+</script>

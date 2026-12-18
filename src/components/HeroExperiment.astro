@@ -25,7 +25,7 @@ const { title, cta } = Astro.props
 </section>
 
 <style>
-  .hero-shell { position: relative; height: 137svh; background: #080808; color: #f5f5f1; }
+  .hero-shell { --hero-copy-opacity:1; --hero-field-opacity:1; --hero-dust-opacity:1; position: relative; height: 188svh; background: #080808; color: #f5f5f1; }
   .hero-stage {
     position: sticky; top: 0; isolation: isolate; height: 100svh; min-height: 540px; overflow: hidden;
     display: flex; align-items: flex-end; user-select:none; -webkit-user-select:none;
@@ -33,7 +33,10 @@ const { title, cta } = Astro.props
   }
   .hero-art { position: absolute; z-index: -1; inset: 0; pointer-events: none; }
   .hero-art :global(canvas) { width:100%; height:100%; display:block; position:absolute; inset:0; opacity:0; transition:opacity .65s ease; }
-  .hero-art[data-ready] :global(canvas) { opacity:1; }
+  .hero-art[data-ready] :global(canvas:not(.hero-atmosphere)) { opacity:var(--hero-field-opacity); }
+  .hero-art[data-ready] :global(.hero-atmosphere) { opacity:var(--hero-dust-opacity); }
+  .hero-shell[data-travelling] .hero-art :global(canvas) { transition:opacity .09s linear; }
+  .hero-shell[data-past-intro] .hero-copy, .hero-shell[data-past-intro] .hero-hint { visibility:hidden; pointer-events:none; }
   .hero-stage::after {
     content: ""; z-index: -1; position:absolute; inset:0; pointer-events:none;
     background: radial-gradient(ellipse at 0% 100%, rgba(5,5,5,.91) 0%, rgba(5,5,5,.50) 32%, transparent 64%), linear-gradient(0deg, rgba(5,5,5,.59) 0%, transparent 22%);
@@ -42,8 +45,8 @@ const { title, cta } = Astro.props
     padding: 6rem 0 clamp(4rem,8vh,7.5rem) max(4vw,24px);
     width: min(55vw, 760px);
     position:relative; z-index:1;
-    transform: translateY(calc(var(--hero-scroll, 0) * -24px));
-    opacity: calc(1 - var(--hero-scroll, 0) * .42);
+    transform: translateY(calc(var(--hero-scroll, 0) * -112px));
+    opacity: var(--hero-copy-opacity);
   }
   .hero-identity { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; color:#d2d2d2; font-size:clamp(.75rem,1.1vw,1rem); margin-bottom:1.4rem; }
   .hero-identity span { width:18px; height:1px; background:#858987; }
@@ -54,11 +57,13 @@ const { title, cta } = Astro.props
   .hero-cta:hover span { transform: rotate(10deg); }
   .hero-cta:focus-visible { outline:2px solid #f5f5f5; outline-offset:5px; }
   .hero-hint { display:none; position:absolute; bottom:2.4rem; right:4vw; font-size:.75rem; color:#c5c8c5; align-items:center; gap:.7rem; }
-  .hero-art[data-ready] ~ .hero-hint { display:flex; }
+  .hero-art[data-ready] ~ .hero-hint { display:flex; opacity:var(--hero-copy-opacity); }
   .hero-hint-dot { width:6px; height:6px; border-radius:50%; background:#f5f5f5; box-shadow:0 0 12px #ffffff55; }
   .touch-hint { display:none; }
   .hero-fallback { position:absolute; width:100%; height:100%; top:0; left:0; overflow:hidden; background:#101010; transition:opacity .6s ease; }
   .hero-art[data-ready] .hero-fallback { opacity:0; }
+  .hero-shell[data-travelling] .hero-fallback { transform:scale(calc(1 + var(--hero-scroll, 0) * 1.5)); opacity:var(--hero-field-opacity); }
+  .hero-shell[data-travelling] .hero-art[data-ready] .hero-fallback { opacity:0; }
   .hero-sound { border:1px solid #6d7074; color:#e3e4e3; border-radius:999px; padding:.38rem .75rem; cursor:pointer; background:#121212aa; font:inherit; white-space:nowrap; transition:background .2s,border-color .2s; }
   .hero-sound[aria-pressed="true"] { border-color:#f5f5f5; color:#f5f5f5; }
   .hero-sound:hover,.hero-sound:focus-visible { color:white; border-color:white; }
@@ -71,7 +76,7 @@ const { title, cta } = Astro.props
   .hero-fallback span:nth-child(6) { width:37vmax; bottom:-35%; left:32%; background:radial-gradient(circle at 45% 0%,#8e8e8e,#1e1e1e 52%,#090909 81%); }
   .hero-fallback span:nth-child(7) { width:40vmax; bottom:-27%; right:-17%; background:radial-gradient(circle at 5% 0%,#777,#1f1f1f 48%,#0c0c0c 85%); }
   @media (max-width: 760px) {
-    .hero-shell { height:120svh; }
+    .hero-shell { height:157svh; }
     .hero-stage { min-height:560px; }
     .hero-art { inset: 0; }
     .hero-stage::after { background: linear-gradient(0deg, rgba(5,5,5,.96) 0%, rgba(5,5,5,.55) 28%, transparent 65%); }
@@ -85,7 +90,7 @@ const { title, cta } = Astro.props
   @media (pointer:coarse) { .desktop-hint { display:none; } .touch-hint { display:inline; } }
   @media (prefers-reduced-motion: reduce) {
     .hero-shell { height:100svh; }
-    .hero-copy { transform:none; opacity:1; }
+    .hero-copy { transform:none; opacity:1; visibility:visible; }
     .hero-hint { display:none !important; }
     .hero-art :global(canvas), .hero-fallback { transition:none; }
   }

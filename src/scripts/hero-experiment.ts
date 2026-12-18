@@ -178,16 +178,24 @@ function createPhysics(pieces:Piece[],onImpact:Impact){
     }
   }
 }
-type View={rotation:THREE.Quaternion;inverse:THREE.Quaternion;u:number;v:number;activity:number;pulse:number}
+type View={rotation:THREE.Quaternion;inverse:THREE.Quaternion;u:number;v:number;activity:number;pulse:number;travel:number;flow:number;direction:number}
+const ramp=(a:number,b:number,t:number)=>{const v=clamp((t-a)/(b-a),0,1);return v*v*(3-2*v)}
+function flightPosition(p:Piece,view:View,out:THREE.Vector3){
+  out.copy(p.position).applyQuaternion(view.rotation)
+  const t=ramp(.015,.86,view.travel),spread=1+1.38*t
+  out.x*=spread;out.y*=spread;out.z+=6.8*t
+  if(p.finish==='emitter'){out.x+=1.75*t;out.y+=.75*t}else{out.x+=.26*t;out.y+=.12*t}
+  return out
+}
 function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces:Piece[],draw:(scroll:number,time:number,camZ:number,view:View)=>void,size:()=>void,lowPower=false){
   const audio=createSound(shell),reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let scroll=0,elapsed=0,last=0,frame=0,disposed=false,visible=true,accum=0,lastDraw=0
   const simulate=createPhysics(pieces,audio.impact)
   const cursor=vec(),cursorVelocity=vec(),target=vec(),previous=vec(),ray=vec(),rotated=vec(),cameraOrigin=vec()
   const angles=new THREE.Euler(0,0,0,'YXZ')
-  const view:View={rotation:new THREE.Quaternion(),inverse:new THREE.Quaternion(),u:0,v:0,activity:0,pulse:0}
+  const view:View={rotation:new THREE.Quaternion(),inverse:new THREE.Quaternion(),u:0,v:0,activity:0,pulse:0,travel:0,flow:0,direction:1}
   let active=false,initialCursor=false,kick=0,u=0,v=0,tiltX=0,tiltY=0,tiltZ=0,depth=1.15,pressed=false,dragId=-1
-  const cameraZ=()=>8.0+(art.clientWidth/art.clientHeight<.8?.55:0)-(reduced.matches?0:scroll*.30)
+  const cameraZ=()=>8.0+(art.clientWidth/art.clientHeight<.8?.55:0)-(reduced.matches?0:scroll*.42)
   // Find the first surface under the pointer, and keep the virtual collider in
   // that depth plane. Camera tilt is inverted before feeding it to the solver.
   function aim(dt:number){
@@ -206,7 +214,7 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
     target.set(u*halfH*aspect,v*halfH,depth-.37*kick).applyQuaternion(view.inverse)
   }
   const pointer=(event:PointerEvent)=>{
-    if(reduced.matches)return
+    if(reduced.matches||scroll>.13)return
     const r=art.getBoundingClientRect();u=(event.clientX-r.left)/r.width*2-1;v=1-(event.clientY-r.top)/r.height*2
     if(Math.abs(u)>1.05||Math.abs(v)>1.05){reset();return}
     if(!active){aim(1);cursor.copy(target);previous.copy(target);initialCursor=true}
@@ -216,8 +224,17 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
   const up=(event:PointerEvent)=>{if(event.pointerId===dragId){pressed=false;dragId=-1;try{stage.releasePointerCapture(event.pointerId)}catch{};if(event.pointerType!=='mouse')reset()}}
   const reset=()=>{active=false;pressed=false;initialCursor=false;cursorVelocity.set(0,0,0);kick=0;u=0;v=0}
   const onScroll=()=>{
-    scroll=clamp(-shell.getBoundingClientRect().top/Math.max(1,shell.offsetHeight-stage.offsetHeight),0,1)
-    shell.style.setProperty('--hero-scroll',reduced.matches?'0':String(scroll))
+    const next=reduced.matches?0:clamp(-shell.getBoundingClientRect().top/Math.max(1,shell.offsetHeight-stage.offsetHeight),0,1)
+    const delta=next-scroll
+    if(Math.abs(delta)>.0001){view.direction=Math.sign(delta);view.flow=Math.max(view.flow,Math.min(1,Math.abs(delta)*15))}
+    scroll=next;view.travel=next
+    shell.style.setProperty('--hero-scroll',String(next))
+    shell.style.setProperty('--hero-copy-opacity',String(1-ramp(.01,.29,next)))
+    shell.style.setProperty('--hero-field-opacity',String(1-ramp(.42,.86,next)))
+    shell.style.setProperty('--hero-dust-opacity',String(1-ramp(.79,1,next)))
+    shell.toggleAttribute('data-travelling',next>.001)
+    shell.toggleAttribute('data-past-intro',next>.32)
+    if(next>.13&&active)reset()
   }
   for(let i=0;i<72;i++)simulate(1/90,0,0,null,null)
   const render=()=>draw(reduced.matches?0:scroll,reduced.matches?0:elapsed,cameraZ(),view)
@@ -237,6 +254,7 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
       const energy=active?clamp(cursorVelocity.length()/14+(pressed?.18:0),0,1):0
       view.activity+=(energy-view.activity)*(1-Math.exp(-step*4))
       view.pulse=Math.max(view.pulse*Math.exp(-step*2.2),view.activity*.32)
+      view.flow*=Math.exp(-step*3.1)
       elapsed+=step;simulate(step,elapsed,scroll,active?cursor:null,active?cursorVelocity:null,kick+(pressed?.18:0))
       kick*=Math.exp(-step*3.7);accum-=step
     }
@@ -245,10 +263,10 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
   const toggle=()=>{
     if(frame)cancelAnimationFrame(frame);frame=0;last=0;accum=0
     if(reduced.matches){
-      reset();tiltX=tiltY=tiltZ=0;view.rotation.identity();view.inverse.identity();view.u=view.v=view.activity=view.pulse=0
+      reset();tiltX=tiltY=tiltZ=0;view.rotation.identity();view.inverse.identity();view.u=view.v=view.activity=view.pulse=view.travel=view.flow=0
       for(const p of pieces){p.velocity.set(0,0,0);p.spin.set(0,0,0)}
     }
-    if(visible&&!disposed){render();if(!document.hidden&&!reduced.matches)frame=requestAnimationFrame(tick)}
+    onScroll();if(visible&&!disposed){render();if(!document.hidden&&!reduced.matches)frame=requestAnimationFrame(tick)}
   }
   const resize=()=>{size();render()}
   const ro=new ResizeObserver(resize);ro.observe(art)
@@ -272,9 +290,11 @@ function atmosphere(art:HTMLElement,pieces:Piece[]){
   const random=seedRandom(92631),point=vec(),corePoint=vec()
   const dust=Array.from({length:252},(_,i)=>{
     const layer=i<95?0:i<230?1:2
-    return {x:(random()-.5)*2.40,y:(random()-.5)*2.40,z:layer===0?-1+random()*3.4:layer===1?2.3+random()*2.45:4.7+random()*.95,
+    return {x:(random()-.5)*2.40,y:(random()-.5)*2.40,z:layer===0?-1+random()*3.4:layer===1?2.3+random()*2.45:4.7+random()*.95,exit:false,
       r:layer===2?1.15+random()*2.0:.42+random()*1.35,phase:random()*TAU,drift:.12+random()*.20,a:layer===2?.15+random()*.25:.35+random()*.63,layer,wx:0,wy:0}
   })
+  // Dust from farther down the passage becomes visible only as the foreground opens.
+  for(let i=0;i<132;i++)dust.push({x:(random()-.5)*1.65,y:(random()-.5)*1.65,z:-7.5+random()*5.9,exit:true,r:.35+random()*1.02,phase:random()*TAU,drift:.12+random()*.20,a:.26+random()*.53,layer:0,wx:0,wy:0})
   const makeSprite=(soft:boolean)=>{
     const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d')!
     const grd=g.createRadialGradient(32,32,0,32,32,30)
@@ -288,18 +308,26 @@ function atmosphere(art:HTMLElement,pieces:Piece[]){
     if(!ctx)return
     const dt=clamp(time-last,0,.12);last=time
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h)
-    const f=h/(2*Math.tan(39*Math.PI/360)),core=pieces[0],c=corePoint.copy(core.position).applyQuaternion(view.rotation)
-    const x0=w*.5+c.x*f/(camZ-c.z),y0=h*.5-c.y*f/(camZ-c.z),r0=core.radius*f/(camZ-c.z)
+    const f=h/(2*Math.tan(39*Math.PI/360)),core=pieces[0],c=flightPosition(core,view,corePoint)
+    const cd=camZ-c.z,flight=view.travel,field=1-ramp(.42,.86,flight)
     ctx.globalCompositeOperation='screen'
-    const bloom=ctx.createRadialGradient(x0,y0,r0*.30,x0,y0,r0*(2.4+view.pulse*.3))
-    bloom.addColorStop(0,'rgba(255,255,255,'+(.13+view.pulse*.065)+')');bloom.addColorStop(.29,'rgba(255,255,255,.069)');bloom.addColorStop(.61,'rgba(214,214,214,.013)');bloom.addColorStop(1,'rgba(180,180,180,0)')
-    ctx.fillStyle=bloom;ctx.fillRect(0,0,w,h)
-    const spheres=pieces.map(p=>{point.copy(p.position).applyQuaternion(view.rotation);const d=camZ-point.z;return {x:w*.5+point.x*f/d,y:h*.5-point.y*f/d,r:p.radius*f/Math.sqrt(Math.max(.1,d*d-p.radius*p.radius)),z:point.z,rad:p.radius}})
+    if(cd>core.radius+.06&&field>.005){
+      const x0=w*.5+c.x*f/cd,y0=h*.5-c.y*f/cd,r0=core.radius*f/cd
+      if(x0>-r0*2.4&&x0<w+r0*2.4&&y0>-r0*2.4&&y0<h+r0*2.4){
+        ctx.globalAlpha=field
+        const bloom=ctx.createRadialGradient(x0,y0,r0*.30,x0,y0,r0*(2.4+view.pulse*.3))
+        bloom.addColorStop(0,'rgba(255,255,255,'+(.13+view.pulse*.065)+')');bloom.addColorStop(.29,'rgba(255,255,255,.069)');bloom.addColorStop(.61,'rgba(214,214,214,.013)');bloom.addColorStop(1,'rgba(180,180,180,0)')
+        ctx.fillStyle=bloom;ctx.fillRect(0,0,w,h);ctx.globalAlpha=1
+      }
+    }
+    const spheres=field>.07?pieces.map(p=>{flightPosition(p,view,point);const d=camZ-point.z;return d>p.radius+.035?{x:w*.5+point.x*f/d,y:h*.5-point.y*f/d,r:p.radius*f/Math.sqrt(Math.max(.1,d*d-p.radius*p.radius)),z:point.z,rad:p.radius}:null}).filter((s):s is NonNullable<typeof s>=>s!==null):[]
     const cursorX=(view.u+1)*w*.5,cursorY=(1-view.v)*h*.5
     for(const p of dust){
+      const reveal=p.exit?ramp(.14,.39,flight):1;if(reveal<.004)continue
       const span=(8.0-p.z)*.3541186,worldX=p.x*span*w/h+Math.sin(time*p.drift+p.phase)*.26,worldY=(((p.y+time*.022+1.2)%2.4)-1.2)*span+Math.cos(time*.13+p.phase)*.14
       point.set(worldX,worldY,p.z).applyQuaternion(view.rotation)
-      const z=point.z,d=camZ-z;if(d<.95)continue
+      const rush=p.exit?13.2*ramp(.12,.96,flight):7.9*ramp(.10,.92,flight)
+      point.z+=rush;const z=point.z,d=camZ-z;if(d<.62)continue
       let x=w*.5+point.x*f/d,y=h*.5-point.y*f/d
       const ex=x-cursorX,ey=y-cursorY,rr=Math.hypot(ex,ey),influence=Math.max(0,1-rr/(h*.31))
       if(rr>1&&view.activity>.01){p.wx+=(ex/rr*.8-ey/rr*.36)*influence*view.activity*dt*145;p.wy+=(ey/rr*.8+ex/rr*.36)*influence*view.activity*dt*145}
@@ -307,10 +335,13 @@ function atmosphere(art:HTMLElement,pieces:Piece[]){
       if(x<-16||y<-16||x>w+16||y>h+16)continue
       let occluded=false
       for(const q of spheres){const nx=(x-q.x)/q.r,ny=(y-q.y)/q.r,rs=nx*nx+ny*ny;if(rs<1&&z<q.z+q.rad*Math.sqrt(1-rs)){occluded=true;break}}
-      if(occluded)continue
+      if(occluded&&field>.60)continue
       const distance=Math.hypot(point.x-c.x,point.y-c.y,z-c.z),light=.34+.66*Math.exp(-distance*.15),twinkle=.79+.21*Math.sin(time*.61+p.phase)
-      const alpha=clamp(p.a*light*twinkle*(1+view.pulse*.28),0,.95)
-      const r=p.r*(h/800)*Math.max(.72,3.6/d)*(p.layer===2?2.3:1),sprite=p.layer===2||p.layer===0?bokeh:pin
+      const alpha=clamp(p.a*(p.exit?Math.max(.52,light):light)*twinkle*(1+view.pulse*.28)*reveal*(occluded?1-field:1)*ramp(.62,1.22,d),0,.95)
+      const r=Math.min(h*.021,p.r*(h/800)*Math.max(.72,3.6/d)*(p.layer===2?2.3:1)),sprite=p.layer===2||p.layer===0?bokeh:pin
+      // Scroll speed stretches the nearest particles radially like optical motion blur.
+      const radial=Math.hypot(x-w*.5,y-h*.5),streak=Math.min(h*.065,view.flow*radial*.065*(3.5/Math.max(1,d))*ramp(.06,.32,flight))
+      if(streak>1.3&&radial>4){ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(y-h*.5,x-w*.5)+(view.direction<0?Math.PI:0));ctx.globalAlpha=alpha*.65;ctx.drawImage(sprite,-streak-r*2,-r*1.6,streak+r*4,r*3.2);ctx.restore()}
       ctx.globalAlpha=alpha;ctx.drawImage(sprite,x-r*2.5,y-r*2.5,r*5,r*5)
     }
     ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
@@ -333,7 +364,7 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     '#define N '+count,
     'varying vec2 vUv;uniform vec4 uSphere[N],uTexRot[N];uniform vec2 uMat[N];uniform float uCameraZ,uAspect,uQuality,uPulse;uniform vec2 uResolution;',
     'struct Hit{float t;int i;vec3 p;vec3 n;};',
-    'Hit intersectField(vec3 o,vec3 d){float best=100.;int id=-1;for(int j=0;j<N;j++){vec4 s=uSphere[j];vec3 oc=o-s.xyz;float b=dot(d,oc),c=dot(oc,oc)-s.w*s.w,disc=b*b-c;if(disc<0.)continue;float t=-b-sqrt(disc);if(t>.001&&t<best){id=j;best=t;}}vec3 p=o+d*best;vec3 n=id<0?vec3(0.):normalize(p-uSphere[max(id,0)].xyz);return Hit(best,id,p,n);}',
+    'Hit intersectField(vec3 o,vec3 d){float best=100.;int id=-1;for(int j=0;j<N;j++){vec4 s=uSphere[j];if(s.z+s.w>uCameraZ-.035)continue;vec3 oc=o-s.xyz;float b=dot(d,oc),c=dot(oc,oc)-s.w*s.w,disc=b*b-c;if(disc<0.)continue;float t=-b-sqrt(disc);if(t>.001&&t<best){id=j;best=t;}}vec3 p=o+d*best;vec3 n=id<0?vec3(0.):normalize(p-uSphere[max(id,0)].xyz);return Hit(best,id,p,n);}',
     'float grain(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}',
     'vec3 rotateQ(vec4 q, vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}',
     'vec4 noiseGrad(vec3 p){vec3 i=floor(p),f=fract(p),u=f*f*(3.-2.*f),du=6.*f*(1.-f);float a=grain(i),b=grain(i+vec3(1.,0.,0.)),c=grain(i+vec3(0.,1.,0.)),d=grain(i+vec3(1.,1.,0.)),e=grain(i+vec3(0.,0.,1.)),g=grain(i+vec3(1.,0.,1.)),k=grain(i+vec3(0.,1.,1.)),m=grain(i+vec3(1.,1.,1.));float x0=mix(a,b,u.x),x1=mix(c,d,u.x),x2=mix(e,g,u.x),x3=mix(k,m,u.x);float y0=mix(x0,x1,u.y),y1=mix(x2,x3,u.y);return vec4(mix(y0,y1,u.z),du.x*mix(mix(b-a,d-c,u.y),mix(g-e,m-k,u.y),u.z),du.y*mix(x1-x0,x3-x2,u.z),du.z*(y1-y0));}',
@@ -379,11 +410,12 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   function applySize(){renderer.setPixelRatio(quality);renderer.setSize(cssW,cssH,false);uniforms.uAspect.value=cssW/cssH;uniforms.uResolution.value.set(renderer.domElement.width,renderer.domElement.height);uniforms.uQuality.value=quality>=1.05?1:quality>=.82?.66:.35;target.setSize(renderer.domElement.width,renderer.domElement.height);postUniforms.uSize.value.set(renderer.domElement.width,renderer.domElement.height)}
   const size=()=>{cssW=Math.max(1,art.clientWidth);cssH=Math.max(1,art.clientHeight);goal=Math.min(Math.max(1.35,devicePixelRatio),1.75,Math.sqrt(2250000/(cssW*cssH)));quality=Math.min(goal,Math.max(1.0,Math.min(1.35,devicePixelRatio)));applySize();dust.size()}
   const draw=(progress:number,time:number,camZ:number,view:View)=>{
+    if(view.travel>.865){dust.draw(time,camZ,view);return}
     const now=performance.now()
     if(lastFrame&&now-lastFrame<250)average=average*.93+(now-lastFrame)*.07
     lastFrame=now
     if(now-lastAdjust>1400){const before=quality;if(average>42)quality=Math.max(.72,quality*.88);else if(average<25)quality=Math.min(goal,quality+.1);if(Math.abs(quality-before)>.02)applySize();lastAdjust=now}
-    uniforms.uCameraZ.value=camZ;uniforms.uPulse.value=view.pulse;for(let i=0;i<pieces.length;i++){const p=pieces[i];vp.copy(p.position).applyQuaternion(view.rotation);uniforms.uSphere.value[i].set(vp.x,vp.y,vp.z,p.radius);textureRotation.copy(p.rotation).premultiply(view.rotation).invert();uniforms.uTexRot.value[i].set(textureRotation.x,textureRotation.y,textureRotation.z,textureRotation.w)}
+    uniforms.uCameraZ.value=camZ;uniforms.uPulse.value=view.pulse;for(let i=0;i<pieces.length;i++){const p=pieces[i];flightPosition(p,view,vp);uniforms.uSphere.value[i].set(vp.x,vp.y,vp.z,p.radius);textureRotation.copy(p.rotation).premultiply(view.rotation).invert();uniforms.uTexRot.value[i].set(textureRotation.x,textureRotation.y,textureRotation.z,textureRotation.w)}
     renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,camera);dust.draw(time,camZ,view)
   }
   const stop=createMotion(art,stage,shell,pieces,draw,size)
@@ -444,19 +476,21 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     return Math.max(.001,lit*(.98+.04*broad+.016*((seed>>>17&255)/255-.5)))
   }
   function draw(progress:number,time:number,camZ:number,view:View){
-    const start=performance.now(),moving=view.activity>.07||pieces.some(p=>p.velocity.lengthSq()>.27);pulse=view.pulse
+    if(view.travel>.865){dust.draw(time,camZ,view);return}
+    const start=performance.now(),moving=view.flow>.025||view.activity>.07||pieces.some(p=>p.velocity.lengthSq()>.27);pulse=view.pulse
     if(start-lastQuality>210&&moving===settled){settled=!moving;size(settled);lastQuality=start}
-    if(settled&&start-lastRender<82)return
+    if(settled&&view.flow<.01&&start-lastRender<82)return
     lastRender=start
     const data=image.data;owner.fill(-1);depth.fill(Infinity)
-    for(let i=0;i<n;i++){const p=pieces[i];vp.copy(p.position).applyQuaternion(view.rotation);cx[i]=vp.x;cy[i]=vp.y;cz[i]=vp.z;tq.copy(p.rotation).premultiply(view.rotation).invert();tm.makeRotationFromQuaternion(tq);const e=tm.elements,m=texMatrices[i];m[0]=e[0];m[1]=e[4];m[2]=e[8];m[3]=e[1];m[4]=e[5];m[5]=e[9];m[6]=e[2];m[7]=e[6];m[8]=e[10]}
+    for(let i=0;i<n;i++){const p=pieces[i];flightPosition(p,view,vp);cx[i]=vp.x;cy[i]=vp.y;cz[i]=vp.z;tq.copy(p.rotation).premultiply(view.rotation).invert();tm.makeRotationFromQuaternion(tq);const e=tm.elements,m=texMatrices[i];m[0]=e[0];m[1]=e[4];m[2]=e[8];m[3]=e[1];m[4]=e[5];m[5]=e[9];m[6]=e[2];m[7]=e[6];m[8]=e[10]}
     for(let i=1;i<n;i++){
       const near=neighbours[i];near.length=0
       const a=pieces[i].position,dist=a.distanceTo(pieces[0].position)
       for(let j=1;j<n;j++)if(j!==i&&a.distanceTo(pieces[j].position)<dist+radius[i]+radius[j]+.65)near.push(j)
     }
     for(let i=0;i<n;i++){
-      const x=cx[i],y=cy[i],z=cz[i],r=radius[i],dist=camZ-z,px=w*.5+x*focal/dist,py=h*.5-y*focal/dist,screenR=focal*r/(dist-r)*1.17
+      const x=cx[i],y=cy[i],z=cz[i],r=radius[i],dist=camZ-z;if(dist<=r+.035)continue
+      const px=w*.5+x*focal/dist,py=h*.5-y*focal/dist,screenR=focal*r/(dist-r)*1.17
       const minX=Math.max(0,Math.floor(px-screenR)),maxX=Math.min(w-1,Math.ceil(px+screenR)),minY=Math.max(0,Math.floor(py-screenR)),maxY=Math.min(h-1,Math.ceil(py+screenR))
       const wx=-x,wy=-y,wz=dist,c=wx*wx+wy*wy+wz*wz-r*r
       for(let yPix=minY;yPix<=maxY;yPix++)for(let k=yPix*w+minX;k<=yPix*w+maxX;k++){
