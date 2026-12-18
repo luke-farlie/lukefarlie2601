@@ -1,158 +1,248 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
-// Original modular geometry. Rounded, asymmetric forms inspired by the LF monogram.
-type Kind='cross'|'corner'|'loop'|'capsule'
+// Original studio sculpture: a family of distinct tactile objects, not repeated logos.
+type Kind='ripple'|'ribbon'|'flute'|'glass'|'pebble'|'orb'|'blob'|'chrome'|'cube'|'spool'|'knot'
+type Finish='silicone'|'ceramic'|'glass'|'metal'|'wood'
 type RGB=[number,number,number]
+type Proxy={local:THREE.Vector3;world:THREE.Vector3;radius:number}
 type Piece={
-  kind:Kind;color:number;rgb:RGB;scale:number;radius:number
+  kind:Kind;finish:Finish;color:number;rgb:RGB;scale:number;radius:number
   home:THREE.Vector3;position:THREE.Vector3;velocity:THREE.Vector3
-  rotation:THREE.Euler;spin:THREE.Vector3;phase:number
+  rotation:THREE.Quaternion;initial:THREE.Quaternion;spin:THREE.Vector3
+  proxies:Proxy[];invMass:number;invInertia:number;phase:number
 }
-const palette=[0x1759e9,0x225eeb,0xe8ebef,0x242930,0xcbed55]
 const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x))
-function seedRandom(seed=637){
-  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
-}
-function roundedPath(path:THREE.Path,points:number[][],round:number){
-  for(let i=0;i<points.length;i++){
-    const p=points[i], prev=points[(i+points.length-1)%points.length], next=points[(i+1)%points.length]
-    const d1=Math.hypot(prev[0]-p[0],prev[1]-p[1]),d2=Math.hypot(next[0]-p[0],next[1]-p[1])
-    const rr=Math.min(round,d1*.42,d2*.42)
-    const begin=[p[0]+(prev[0]-p[0])*rr/d1,p[1]+(prev[1]-p[1])*rr/d1]
-    const end=[p[0]+(next[0]-p[0])*rr/d2,p[1]+(next[1]-p[1])*rr/d2]
-    if(i===0)path.moveTo(begin[0],begin[1]);else path.lineTo(begin[0],begin[1])
-    path.quadraticCurveTo(p[0],p[1],end[0],end[1])
+const TAU=Math.PI*2
+const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z)
+function seedRandom(seed=637){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
+function parametric(uSteps:number,vSteps:number,point:(u:number,v:number)=>[number,number,number]){
+  const positions:number[]=[],indices:number[]=[]
+  for(let i=0;i<=uSteps;i++)for(let j=0;j<=vSteps;j++)positions.push(...point(i/uSteps*TAU,j/vSteps*TAU))
+  for(let i=0;i<uSteps;i++)for(let j=0;j<vSteps;j++){
+    const a=i*(vSteps+1)+j,b=a+vSteps+1
+    indices.push(a,a+1,b,b,a+1,b+1)
   }
-  path.closePath()
+  const g=new THREE.BufferGeometry()
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals()
+  // Weld the calculated normal at duplicated UV seams, keeping the tube smooth.
+  const n=g.getAttribute('normal'),v=vec(),w=vec()
+  const blend=(a:number,b:number)=>{v.fromBufferAttribute(n,a);w.fromBufferAttribute(n,b);v.add(w).normalize();n.setXYZ(a,v.x,v.y,v.z);n.setXYZ(b,v.x,v.y,v.z)}
+  for(let j=0;j<=vSteps;j++)blend(j,uSteps*(vSteps+1)+j)
+  for(let i=0;i<=uSteps;i++)blend(i*(vSteps+1),i*(vSteps+1)+vSteps)
+  return g
+}
+function loopPoint(kind:Kind,u:number){
+  if(kind==='ripple'){
+    const r=.83+.17*Math.cos(u*5+.4)+.05*Math.sin(u*2)
+    return vec(r*Math.cos(u),r*Math.sin(u),.12*Math.sin(u*3+.6))
+  }
+  if(kind==='chrome')return vec(.92*Math.cos(u),.67*Math.sin(u),.16*Math.sin(u*2))
+  if(kind==='knot')return vec(.72*Math.cos(u)*(1+.24*Math.sin(u*2)),.81*Math.sin(u),.34*Math.sin(u*2+.6))
+  return vec(.88*Math.cos(u),.78*Math.sin(u),.12*Math.sin(u*2))
+}
+function sweptLoop(kind:Kind,quality:'high'|'low'){
+  const v=vec(),t=vec(),binormal=vec(),normal=vec(),p=vec()
+  return parametric(quality==='high'?112:40,quality==='high'?32:13,(u,a)=>{
+    p.copy(loopPoint(kind,u));t.copy(loopPoint(kind,u+.003)).sub(loopPoint(kind,u-.003)).normalize()
+    normal.set(p.x,p.y,0).normalize();binormal.crossVectors(t,normal).normalize()
+    normal.crossVectors(binormal,t).normalize()
+    const minor=kind==='ripple'?.34+.06*Math.cos(u*5+.4):kind==='chrome'?.13:kind==='knot'?.26:.25
+    // The ceramic ripple is fuller in the radial plane; the chrome loop has an oval section.
+    v.copy(p).addScaledVector(normal,Math.cos(a)*minor).addScaledVector(binormal,Math.sin(a)*minor*(kind==='chrome'?.76:1.12))
+    return [v.x,v.y,v.z]
+  })
 }
 function model(kind:Kind,quality:'high'|'low'){
-  const shape=new THREE.Shape()
-  const points:Record<Kind,number[][]>={
-    cross:[[-.29,-.91],[.36,-.91],[.36,-.30],[.95,-.30],[.95,.31],[.29,.31],[.29,.84],[-.34,.84],[-.34,.30],[-.95,.30],[-.95,-.34],[-.29,-.34]],
-    corner:[[-.84,-.82],[.86,-.82],[.86,-.22],[-.22,-.22],[-.22,.87],[-.84,.87]],
-    loop:[[-.81,-.81],[.81,-.81],[.81,.81],[-.81,.81]],
-    capsule:[[-.93,-.37],[.93,-.37],[.93,.37],[-.93,.37]]
+  const high=quality==='high',s=high?64:24
+  if(kind==='ripple'||kind==='chrome'||kind==='knot')return sweptLoop(kind,quality)
+  if(kind==='ribbon'){
+    const g=new RoundedBoxGeometry(1.42,2.55,.43,high?8:3,.20),p=g.getAttribute('position'),n=g.getAttribute('normal')
+    // A broad, folded, sculptural ribbon with rounded edges rather than a flat slab.
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=y*.48
+      p.setXYZ(i,x*Math.cos(a)+z*Math.sin(a)+.12*Math.sin(y*2),y,-x*Math.sin(a)+z*Math.cos(a)+.35*Math.cos(y*1.8))
+      const nx=n.getX(i),ny=n.getY(i),nz=n.getZ(i)
+      const q=vec(nx*Math.cos(a)+nz*Math.sin(a),ny+.13*x,-nx*Math.sin(a)+nz*Math.cos(a)).normalize()
+      n.setXYZ(i,q.x,q.y,q.z)
+    }
+    g.computeBoundingSphere();return g
   }
-  roundedPath(shape,points[kind],kind==='capsule'?.34:kind==='loop'?.23:.10)
-  if(kind==='loop'){
-    const hole=new THREE.Path()
-    roundedPath(hole,[[-.30,-.30],[-.30,.30],[.30,.30],[.30,-.30]],.11);shape.holes.push(hole)
+  if(kind==='glass')return new RoundedBoxGeometry(.61,2.48,.68,high?5:2,.075)
+  if(kind==='cube')return new RoundedBoxGeometry(1.26,1.26,1.26,high?8:3,.22)
+  if(kind==='flute'||kind==='spool'){
+    const profile:THREE.Vector2[]=[]
+    const length=kind==='flute'?1.92:1.90
+    const ringCount=high?42:21
+    for(let i=0;i<=ringCount;i++){
+      const t=i/ringCount,y=(t-.5)*length
+      const rim=kind==='flute' ? .52 : .54+.15*Math.pow(Math.abs(t-.5)*2,4)
+      const bevel=Math.min(1,Math.sqrt(Math.max(0,1-Math.pow(Math.max(0,Math.abs(t-.5)-.38)/.12,2))))
+      profile.push(new THREE.Vector2(rim*bevel,y))
+    }
+    const g=new THREE.LatheGeometry(profile,s*2),p=g.getAttribute('position')
+    if(kind==='flute')for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      const corrugation=1+.13*Math.cos(Math.atan2(z,x)*11)
+      p.setXYZ(i,x*corrugation,y,z*corrugation)
+    }
+    g.computeVertexNormals();return g
   }
-  const depth=kind==='capsule'?.44:.51
-  const geometry=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSize:.115,bevelThickness:.115,bevelSegments:quality==='high'?4:2,curveSegments:quality==='high'?7:3,steps:1})
-  geometry.center()
-  geometry.computeVertexNormals()
-  return geometry
+  const g=new THREE.SphereGeometry(1,s,high?44:18),p=g.getAttribute('position')
+  for(let i=0;i<p.count;i++){
+    let x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+    if(kind==='blob'){
+      // A single smooth, irregular puff, not intersecting primitive balls.
+      const r=.78+.11*Math.cos(x*8+y*4)*Math.sin(z*6+y*4)+.08*Math.sin(y*11+x*2)
+      x*=r;y*=r;z*=r
+    }else if(kind==='pebble'){x*=.92;y*=.56;z*=.70}
+    else{x*=.66;y*=.66;z*=.66}
+    p.setXYZ(i,x,y,z)
+  }
+  g.computeVertexNormals();return g
 }
+function proxyLayout(kind:Kind):[THREE.Vector3,number][]{
+  if(kind==='ripple'||kind==='knot'||kind==='chrome'){
+    const count=kind==='chrome'?8:9,r=kind==='ripple'?.36:kind==='chrome'?.16:.28
+    return Array.from({length:count},(_,i)=>[loopPoint(kind,TAU*i/count),r])
+  }
+  if(kind==='ribbon')return [-.86,0,.86].flatMap(y=>[-.38,.38].map(x=>[vec(x,y,.35*Math.cos(y*1.8)),.44] as [THREE.Vector3,number]))
+  if(kind==='glass')return [-.88,-.44,0,.44,.88].map(y=>[vec(0,y,0),.34])
+  if(kind==='flute'||kind==='spool')return [-.52,0,.52].map(y=>[vec(0,y,0),kind==='spool'?.60:.54])
+  if(kind==='pebble')return [-.35,.35].map(x=>[vec(x,0,0),.57])
+  if(kind==='cube')return [ [vec(),.74] ]
+  if(kind==='blob')return [ [vec(),.83] ]
+  return [ [vec(),.66] ]
+}
+const design:{
+  kind:Kind;finish:Finish;color:number;pos:[number,number,number];rot:[number,number,number];size:number
+}[]=[
+  // The large five-lobed coral ring is the focal form; every other object has a different silhouette or material.
+  {kind:'ripple',finish:'silicone',color:0xe96a4a,pos:[.15,.18,1.48],rot:[.24,-.23,-.30],size:1.12},
+  {kind:'ribbon',finish:'ceramic',color:0x9dd6b9,pos:[.30,1.75,-.77],rot:[.45,-.51,-.54],size:1.02},
+  {kind:'flute',finish:'ceramic',color:0x8caadf,pos:[-1.6,.92,-.27],rot:[.43,-.31,-.74],size:1.00},
+  {kind:'glass',finish:'glass',color:0xb3d5e9,pos:[1.50,1.32,.37],rot:[.22,.15,.67],size:.96},
+  {kind:'cube',finish:'silicone',color:0x9b7ed6,pos:[-1.16,1.94,.16],rot:[.44,-.38,.26],size:.79},
+  {kind:'spool',finish:'wood',color:0xb9895a,pos:[.15,-1.51,-.45],rot:[1.08,.19,-.45],size:1.14},
+  {kind:'blob',finish:'silicone',color:0x6e93a9,pos:[1.26,-1.44,.45],rot:[.14,.51,.98],size:1.15},
+  {kind:'orb',finish:'ceramic',color:0xf6b54d,pos:[-1.33,-1.30,.95],rot:[0,0,0],size:.98},
+  {kind:'chrome',finish:'metal',color:0xd3d9dd,pos:[-.31,.92,2.05],rot:[.86,-.33,-.70],size:1.23},
+  {kind:'pebble',finish:'ceramic',color:0xd9e3d4,pos:[-1.86,-.12,-.2],rot:[.24,.17,.65],size:.91},
+  {kind:'knot',finish:'silicone',color:0xea91b3,pos:[1.64,.06,-.46],rot:[.93,.46,.60],size:.92},
+  {kind:'cube',finish:'ceramic',color:0x657c6e,pos:[.95,2.0,-.86],rot:[.55,.70,.41],size:.71},
+  {kind:'orb',finish:'metal',color:0xb4babe,pos:[-.44,-2.09,.91],rot:[0,0,0],size:.62}
+]
 function createPieces(){
-  const random=seedRandom(), pieces:Piece[]=[]
-  // Densely packed, deliberately irregular depth layers. Each shape has its own mass and rotation.
-  const positions=[
-    [-2.55,2.10,-.6],[-.86,2.36,.35],[.89,2.10,-.4],[2.40,2.19,.75],
-    [-2.90,.51,.3],[-1.40,.76,1.25],[.30,.7,-.8],[2.05,.60,1.1],[3.02,.10,-.8],
-    [-2.65,-1.14,-.4],[-.79,-.83,.5],[.92,-.7,1.4],[2.44,-1.13,-.35],
-    [-1.90,-2.37,.62],[-.1,-2.21,-.38],[1.67,-2.33,.45]
-  ]
-  const kinds:Kind[]=['cross','corner','cross','loop','cross','cross','capsule','corner','cross','loop','cross','cross','corner','capsule','cross','loop']
-  const colors=[0,2,1,3,2,0,3,2,1,1,4,0,2,3,2,1]
-  for(let i=0;i<positions.length;i++){
-    const pos=positions[i],color=palette[colors[i]],col=new THREE.Color(color)
-    // Use sRGB channels for the canvas renderer, matching the materials on the GPU.
-    col.convertLinearToSRGB()
-    const home=new THREE.Vector3(pos[0]+(random()-.5)*.2,pos[1]+(random()-.5)*.2,pos[2])
-    const scale=.80+random()*.23
-    pieces.push({
-      kind:kinds[i],color,rgb:[col.r,col.g,col.b],scale,radius:scale*.81,home,
-      position:home.clone(),velocity:new THREE.Vector3(),
-      rotation:new THREE.Euler((random()-.5)*1.8,(random()-.5)*1.8,random()*Math.PI*2),
-      spin:new THREE.Vector3((random()-.5)*.15,(random()-.5)*.18,(random()-.5)*.13),phase:random()*Math.PI*2
-    })
-  }
-  return pieces
+  const random=seedRandom()
+  return design.map((d,i):Piece=>{
+    const col=new THREE.Color(d.color).convertLinearToSRGB(),home=vec(...d.pos),q=new THREE.Quaternion().setFromEuler(new THREE.Euler(...d.rot))
+    const proxies=proxyLayout(d.kind).map(([local,radius])=>({local:local.multiplyScalar(d.size),world:vec(),radius:radius*d.size}))
+    const radius=Math.max(...proxies.map(p=>p.local.length()+p.radius))
+    const mass=(.7+Math.pow(d.size,3))*(d.finish==='metal'?1.55:d.finish==='glass'?1.2:1)
+    return {kind:d.kind,finish:d.finish,color:d.color,rgb:[col.r,col.g,col.b],scale:d.size,radius,home,position:home.clone(),velocity:vec(),
+      rotation:q,initial:q.clone(),spin:vec((random()-.5)*.15,(random()-.5)*.16,(random()-.5)*.14),proxies,invMass:1/mass,
+      invInertia:1/(mass*Math.max(.20,radius*radius*.55)),phase:random()*TAU}
+  })
 }
-function createMotion(art:HTMLElement, stage:HTMLElement, shell:HTMLElement, pieces:Piece[], draw:(scroll:number,time:number,camZ:number)=>void, size:()=>void){
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-  const cursor={x:0,y:0,inside:false,dx:0,dy:0,kick:0}
-  let scroll=0,elapsed=0,last=0,frame=0,disposed=false,visible=true,wallTime=0
-  const goal=new THREE.Vector3(),delta=new THREE.Vector3()
-  const cameraZ=()=>{
-    const aspect=art.clientWidth/Math.max(1,art.clientHeight)
-    return 11.65/Math.min(1,aspect*.99)-(reduced.matches?0:scroll*.6)
+function updateProxies(p:Piece){for(const s of p.proxies)s.world.copy(s.local).applyQuaternion(p.rotation).add(p.position)}
+function createPhysics(pieces:Piece[]){
+  const normal=vec(),ra=vec(),rb=vec(),va=vec(),vb=vec(),rel=vec(),imp=vec(),tmp=vec(),torque=vec(),tangent=vec(),aCross=vec(),bCross=vec(),axis=vec()
+  const dq=new THREE.Quaternion()
+  function hit(a:Piece,b:Piece|null,pa:THREE.Vector3,pb:THREE.Vector3,min:number,cursorVelocity:THREE.Vector3|null){
+    normal.copy(pb).sub(pa);const len=normal.length();if(len>=min||len<.00001)return
+    normal.multiplyScalar(1/len)
+    const penetration=min-len,invB=b?.invMass??0,sum=a.invMass+invB
+    // Correct compound sphere overlap, followed by a restitution and angular impulse at the contact.
+    const correction=Math.max(0,penetration-.014)*.36/sum
+    a.position.addScaledVector(normal,-correction*a.invMass)
+    for(const s of a.proxies)s.world.addScaledVector(normal,-correction*a.invMass)
+    if(b){b.position.addScaledVector(normal,correction*invB);for(const s of b.proxies)s.world.addScaledVector(normal,correction*invB)}
+    const contact=tmp.copy(pa).addScaledVector(normal,len*.48)
+    ra.copy(contact).sub(a.position);rb.copy(contact).sub(b?.position??pb)
+    va.crossVectors(a.spin,ra).add(a.velocity)
+    if(b)vb.crossVectors(b.spin,rb).add(b.velocity);else vb.copy(cursorVelocity??vec())
+    rel.copy(vb).sub(va);const vn=rel.dot(normal)
+    if(vn>=0)return
+    aCross.crossVectors(ra,normal);bCross.crossVectors(rb,normal)
+    const denominator=sum+aCross.lengthSq()*a.invInertia+bCross.lengthSq()*(b?.invInertia??0)
+    const j=-(1+(b ? .20 : .36))*vn/Math.max(.1,denominator)
+    imp.copy(normal).multiplyScalar(j)
+    tangent.copy(rel).addScaledVector(normal,-vn)
+    if(tangent.lengthSq()>1e-7)imp.addScaledVector(tangent.normalize(),-Math.min(j*.27,rel.length()*.10))
+    a.velocity.addScaledVector(imp,-a.invMass)
+    torque.crossVectors(ra,imp);a.spin.addScaledVector(torque,-a.invInertia)
+    if(b){b.velocity.addScaledVector(imp,b.invMass);torque.crossVectors(rb,imp);b.spin.addScaledVector(torque,b.invInertia)}
   }
+  const attract=vec()
+  return (dt:number,elapsed:number,scroll:number,cursor:THREE.Vector3|null,cursorVelocity:THREE.Vector3|null)=>{
+    for(const p of pieces){
+      // A central spatial attractor plus a gentle home bias, not a fixed grid spring.
+      attract.copy(p.home).multiplyScalar(.72+scroll*.07).sub(p.position).multiplyScalar(1.65)
+      attract.addScaledVector(p.position,-.42)
+      attract.y+=Math.sin(elapsed*.68+p.phase)*.18;attract.x+=Math.cos(elapsed*.53+p.phase)*.12
+      p.velocity.addScaledVector(attract,dt).multiplyScalar(Math.exp(-dt*1.5))
+      p.velocity.clampLength(0,8);p.position.addScaledVector(p.velocity,dt)
+      p.spin.x+=Math.sin(p.phase+elapsed*.4)*dt*.055;p.spin.y+=Math.cos(p.phase+elapsed*.3)*dt*.06
+      p.spin.multiplyScalar(Math.exp(-dt*.55)).clampLength(0,5)
+      const speed=p.spin.length()
+      if(speed>1e-5){axis.copy(p.spin).multiplyScalar(1/speed);dq.setFromAxisAngle(axis,speed*dt);p.rotation.premultiply(dq).normalize()}
+    }
+    for(let iteration=0;iteration<3;iteration++){
+      for(const p of pieces)updateProxies(p)
+      for(let i=0;i<pieces.length;i++)for(let j=i+1;j<pieces.length;j++){
+        const a=pieces[i],b=pieces[j]
+        const reach=a.radius+b.radius+.05
+        if(a.position.distanceToSquared(b.position)>reach*reach)continue
+        for(const sa of a.proxies)for(const sb of b.proxies)hit(a,b,sa.world,sb.world,sa.radius+sb.radius,null)
+      }
+      if(cursor)for(const p of pieces){
+        if(p.position.distanceToSquared(cursor)>(p.radius+1.30)**2)continue
+        for(const s of p.proxies)hit(p,null,s.world,cursor,s.radius+1.04,cursorVelocity)
+      }
+    }
+  }
+}
+function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces:Piece[],draw:(scroll:number,time:number,camZ:number)=>void,size:()=>void,lowPower=false){
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  let scroll=0,elapsed=0,last=0,frame=0,disposed=false,visible=true,accum=0,lastDraw=0
+  const simulate=createPhysics(pieces)
+  const cursor=vec(),cursorVelocity=vec(),target=vec(),previous=vec()
+  let active=false,initialCursor=false,kick=0
+  const cameraZ=()=>11.5/Math.min(1,art.clientWidth/Math.max(1,art.clientHeight)*.99)-(reduced.matches?0:scroll*.35)
   const pointer=(event:PointerEvent)=>{
     if(reduced.matches)return
-    const r=art.getBoundingClientRect()
-    const u=(event.clientX-r.left)/r.width*2-1,v=1-(event.clientY-r.top)/r.height*2
-    const inside=Math.abs(u)<1.15&&Math.abs(v)<1.15
-    cursor.dx=inside&&cursor.inside?clamp(u-cursor.x,-.6,.6):0
-    cursor.dy=inside&&cursor.inside?clamp(v-cursor.y,-.6,.6):0
-    cursor.x=u;cursor.y=v;cursor.inside=inside
-    if(event.type==='pointerdown'&&inside)cursor.kick=1
+    const r=art.getBoundingClientRect(),u=(event.clientX-r.left)/r.width*2-1,v=1-(event.clientY-r.top)/r.height*2
+    if(Math.abs(u)>1.05||Math.abs(v)>1.05){reset();return}
+    const halfH=(cameraZ()-1.05)*Math.tan(39*Math.PI/360)
+    target.set(u*halfH*r.width/r.height,v*halfH,1.05)
+    if(!active){cursor.copy(target);previous.copy(target);initialCursor=true}
+    active=true;if(event.type==='pointerdown')kick=1
   }
-  const reset=()=>{cursor.inside=false;cursor.dx=0;cursor.dy=0;cursor.kick=0}
+  const reset=()=>{active=false;initialCursor=false;cursorVelocity.set(0,0,0);kick=0}
   const onScroll=()=>{
     scroll=clamp(-shell.getBoundingClientRect().top/Math.max(1,shell.offsetHeight-stage.offsetHeight),0,1)
     shell.style.setProperty('--hero-scroll',reduced.matches?'0':String(scroll))
   }
-  function simulate(dt:number){
-    const cam=cameraZ(),tan=Math.tan(39*Math.PI/360),aspect=art.clientWidth/Math.max(1,art.clientHeight)
-    for(const p of pieces){
-      goal.copy(p.home).multiplyScalar(1+scroll*.10)
-      goal.y+=Math.sin(elapsed*.75+p.phase)*.12
-      goal.x+=Math.sin(elapsed*.49+p.phase)*.055
-      delta.copy(goal).sub(p.position)
-      p.velocity.addScaledVector(delta,dt*3.3)
-      if(cursor.inside){
-        const zdist=cam-p.position.z, halfH=zdist*tan,halfW=halfH*aspect
-        const cx=cursor.x*halfW,cy=cursor.y*halfH
-        let dx=p.position.x-cx,dy=p.position.y-cy
-        const distance=Math.hypot(dx,dy),reach=p.radius+1.15
-        if(distance<reach){
-          const f=Math.pow(1-distance/reach,1.55)
-          if(distance<.025){dx=Math.cos(p.phase);dy=Math.sin(p.phase)}
-          const norm=Math.hypot(dx,dy)||1
-          const motion=Math.hypot(cursor.dx,cursor.dy)
-          const force=dt*(16+motion*130+cursor.kick*70)*f
-          p.velocity.x+=dx/norm*force+cursor.dx*force*.4
-          p.velocity.y+=dy/norm*force+cursor.dy*force*.4
-          p.velocity.z-=force*.24
-          p.spin.x+=dy/norm*force*.72;p.spin.y+=dx/norm*force*.72;p.spin.z+=(cursor.dx-cursor.dy)*force*1.5
-        }
-      }
-      p.velocity.multiplyScalar(Math.exp(-dt*2.1));p.position.addScaledVector(p.velocity,dt)
-      p.spin.multiplyScalar(Math.exp(-dt*.75))
-      p.rotation.x+=dt*(p.spin.x+.10*Math.sin(p.phase+elapsed*.28))
-      p.rotation.y+=dt*(p.spin.y+.14*Math.cos(p.phase))
-      p.rotation.z+=dt*(p.spin.z+.08*Math.sin(p.phase))
-    }
-    // Soft 3D contact constraints with a damping impulse. No dependency on another physics engine.
-    for(let i=0;i<pieces.length;i++)for(let j=i+1;j<pieces.length;j++){
-      const a=pieces[i],b=pieces[j]
-      delta.copy(b.position).sub(a.position);const d=delta.length(),min=(a.radius+b.radius)*.92
-      if(d>1e-5&&d<min){
-        delta.multiplyScalar(1/d)
-        const correction=(min-d)*.44
-        a.position.addScaledVector(delta,-correction);b.position.addScaledVector(delta,correction)
-        const approach=b.velocity.dot(delta)-a.velocity.dot(delta)
-        if(approach<0){const impulse=-approach*.64;a.velocity.addScaledVector(delta,-impulse);b.velocity.addScaledVector(delta,impulse)}
-        a.spin.z-=correction*.07;b.spin.z+=correction*.07
-      }
-    }
-    cursor.dx*=Math.exp(-dt*5);cursor.dy*=Math.exp(-dt*5);cursor.kick*=Math.exp(-dt*8)
-  }
+  // Let the contact solver settle the art-directed starting pose before revealing the canvas.
+  for(let i=0;i<72;i++)simulate(1/90,0,0,null,null)
   const render=()=>draw(reduced.matches?0:scroll,reduced.matches?0:elapsed,cameraZ())
   const tick=(now:number)=>{
     if(disposed||!visible||document.hidden||reduced.matches){frame=0;return}
-    if(!last||now-last>=24){
-      const dt=last?Math.min(.05,(now-last)/1000):0
-      last=now;elapsed+=dt;wallTime+=dt
-      simulate(dt);render()
+    const dt=last?Math.min(.045,(now-last)/1000):0;last=now;accum+=dt
+    const step=1/90
+    while(accum>=step){
+      if(active){
+        previous.copy(cursor);cursor.lerp(target,initialCursor?1:Math.min(1,step*21));initialCursor=false
+        cursor.z=1.05-kick*.85;cursorVelocity.copy(cursor).sub(previous).multiplyScalar(1/step).clampLength(0,16)
+      }
+      elapsed+=step;simulate(step,elapsed,scroll,active?cursor:null,active?cursorVelocity:null)
+      kick*=Math.exp(-step*6);accum-=step
     }
-    frame=requestAnimationFrame(tick)
+    if(!lowPower||now-lastDraw>=38){lastDraw=now;render()}frame=requestAnimationFrame(tick)
   }
   const toggle=()=>{
-    if(frame)cancelAnimationFrame(frame);frame=0;last=0
-    if(reduced.matches){reset();for(const piece of pieces){piece.position.copy(piece.home);piece.velocity.set(0,0,0)}}
+    if(frame)cancelAnimationFrame(frame);frame=0;last=0;accum=0
+    if(reduced.matches){reset();for(const p of pieces){p.velocity.set(0,0,0);p.spin.set(0,0,0)}}
     if(visible&&!disposed){render();if(!document.hidden&&!reduced.matches)frame=requestAnimationFrame(tick)}
   }
   const resize=()=>{size();render()}
@@ -171,7 +261,7 @@ function createMotion(art:HTMLElement, stage:HTMLElement, shell:HTMLElement, pie
 
 function studioEnvironment(renderer: THREE.WebGLRenderer) {
   const studio = new THREE.Scene()
-  studio.background = new THREE.Color(0x444a53)
+  studio.background = new THREE.Color(0x242830)
   const panels: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = []
   const panel = (w:number, h:number, pos:[number,number,number], color:[number,number,number]) => {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({
@@ -180,12 +270,12 @@ function studioEnvironment(renderer: THREE.WebGLRenderer) {
     mesh.position.set(...pos); mesh.lookAt(0,0,0); studio.add(mesh); panels.push(mesh)
   }
   // Wide neutral softboxes, thin rim lights and a warm reflective edge.
-  panel(6, 3.5, [-4,5,4], [5.5,5.7,6])
-  panel(3, 7, [5,1,3], [2.9,3.1,3.4])
+  panel(7.8, 6, [-4,5,4], [4.4,4.3,4.2])
+  panel(3.4, 7, [5,1,3], [2.7,2.9,3.3])
   panel(8, .7, [0,-5,3], [2.7,2.8,2.7])
   panel(1.5, 7, [-5,0,-2], [1.8,2.1,2.4])
   panel(5, 3, [3,4,-5], [3.6,4,4.2])
-  panel(2, 3, [4,-2,-3], [1.5,1.8,.7])
+  panel(2, 3, [4,-2,-3], [1.3,1.12,.88])
   const pmrem = new THREE.PMREMGenerator(renderer)
   const target = pmrem.fromScene(studio, .035)
   for (const mesh of panels) { mesh.geometry.dispose(); mesh.material.dispose() }
@@ -195,44 +285,96 @@ function studioEnvironment(renderer: THREE.WebGLRenderer) {
 
 
 
+
+// Procedural oak-grain texture for the lathed timber element, no downloaded asset.
+function grainTexture(){
+  const width=256,height=512,c=document.createElement('canvas');c.width=width;c.height=height
+  const ctx=c.getContext('2d')!,image=ctx.createImageData(width,height),random=seedRandom(872)
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const u=x/width,v=y/height
+    const wave=u*34+.30*Math.sin(v*TAU*2+u*5)+.08*Math.sin(v*TAU*7)
+    const rings=Math.pow(.5+.5*Math.sin(wave*TAU),8)
+    const tone=.85+rings*.13+.06*Math.sin(u*TAU*9)+random()*.035
+    const i=(y*width+x)*4;image.data[i]=Math.round(218*tone);image.data[i+1]=Math.round(171*tone);image.data[i+2]=Math.round(114*tone);image.data[i+3]=255
+  }
+  ctx.putImageData(image,0,0);const result=new THREE.CanvasTexture(c);result.colorSpace=THREE.SRGBColorSpace;result.anisotropy=4
+  return result
+}
+function materialFor(piece:Piece,wood:THREE.Texture){
+  const base={color:piece.color,envMapIntensity:1.15}
+  switch(piece.finish){
+    case 'glass':return new THREE.MeshPhysicalMaterial({...base,metalness:0,roughness:.075,transmission:.90,thickness:.58,ior:1.48,attenuationColor:new THREE.Color(piece.color),attenuationDistance:2.0,clearcoat:.8})
+    case 'metal':return new THREE.MeshPhysicalMaterial({...base,metalness:.98,roughness:.19,clearcoat:.35,clearcoatRoughness:.20,envMapIntensity:1.25})
+    case 'wood':return new THREE.MeshPhysicalMaterial({...base,color:0xf5dfc5,map:wood,roughness:.52,metalness:0,clearcoat:.12})
+    case 'ceramic':return new THREE.MeshPhysicalMaterial({...base,metalness:0,roughness:.32,clearcoat:.38,clearcoatRoughness:.29})
+    default:return new THREE.MeshPhysicalMaterial({...base,metalness:0,roughness:.49,clearcoat:.14,clearcoatRoughness:.48,sheen:.24,sheenColor:new THREE.Color(piece.color),sheenRoughness:.7})
+  }
+}
+// Analytic screen-independent contact ambient occlusion. Each object's neighbouring
+// bounding occluders darken only indirect lighting; shadow maps add direct contact shadows.
+function contactAO(material:THREE.MeshPhysicalMaterial,count:number){
+  const uniform={value:Array.from({length:count},()=>new THREE.Vector4())}
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.uOccluders=uniform
+    shader.vertexShader='varying vec3 vAOPosition;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vAOPosition = (modelMatrix * vec4(transformed,1.0)).xyz;')
+    shader.fragmentShader='varying vec3 vAOPosition;\nuniform vec4 uOccluders['+count+'];\n'+shader.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n'+
+      'float contact = 1.0; vec3 wn=inverseTransformDirection(normal,viewMatrix);\n'+
+      'for(int i=0;i<'+count+';i++){vec4 s=uOccluders[i]; if(s.w>0.0){vec3 delta=s.xyz-vAOPosition;float d=length(delta);float gap=max(0.0,d-s.w);float dir=max(0.0,dot(wn,delta/max(d,0.01)));float weight=exp(-gap*gap*2.8)*dir;contact*=1.0-0.32*weight;}}\n'+
+      'reflectedLight.indirectDiffuse *= max(0.42,contact); reflectedLight.indirectSpecular *= max(0.60,contact);')
+  }
+  material.customProgramCacheKey=()=> 'contact-ao-'+count
+  return uniform.value
+}
 function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'})
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setClearColor(0,0)
-  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.10;renderer.outputColorSpace=THREE.SRGBColorSpace
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.setClearColor(0,0)
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.06;renderer.outputColorSpace=THREE.SRGBColorSpace
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap
   art.append(renderer.domElement)
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(39,1,.1,100)
   const env=studioEnvironment(renderer);scene.environment=env.texture
-  const key=new THREE.DirectionalLight(0xf0f6ff,2.7);key.position.set(-4,6,7);scene.add(key)
-  const fill=new THREE.DirectionalLight(0xe5eeff,1.2);fill.position.set(5,2,3);scene.add(fill)
-  scene.add(new THREE.HemisphereLight(0xdce7ff,0x363945,1.2))
-  const pieces=createPieces(),geometries=new Map<Kind,THREE.BufferGeometry>(),materials=new Map<number,THREE.MeshPhysicalMaterial>()
+  const key=new THREE.DirectionalLight(0xfff1e6,2.6);key.position.set(-4.5,6,7);key.castShadow=true
+  key.shadow.mapSize.set(1536,1536);key.shadow.camera.left=-5;key.shadow.camera.right=5;key.shadow.camera.top=5;key.shadow.camera.bottom=-5
+  key.shadow.camera.near=.5;key.shadow.camera.far=18;key.shadow.bias=-.0003;key.shadow.normalBias=.025;key.shadow.radius=4
+  scene.add(key)
+  const fill=new THREE.DirectionalLight(0xdceafa,.58);fill.position.set(5,1,2);scene.add(fill)
+  const rim=new THREE.DirectionalLight(0xb6d7ff,1.1);rim.position.set(0,4,-5);scene.add(rim)
+  scene.add(new THREE.HemisphereLight(0xe5e9ef,0x332e35,.32))
+  const pieces=createPieces(),geometries=new Map<Kind,THREE.BufferGeometry>(),wood=grainTexture()
+  const materials:THREE.MeshPhysicalMaterial[]=[],occluders:THREE.Vector4[][]=[]
   const meshes=pieces.map(piece=>{
     let geometry=geometries.get(piece.kind)
     if(!geometry){geometry=model(piece.kind,'high');geometries.set(piece.kind,geometry)}
-    let material=materials.get(piece.color)
-    if(!material){material=new THREE.MeshPhysicalMaterial({color:piece.color,metalness:piece.color===0x242930?.30:.05,roughness:.22,clearcoat:.85,clearcoatRoughness:.14});materials.set(piece.color,material)}
-    const mesh=new THREE.Mesh(geometry,material);mesh.scale.setScalar(piece.scale);scene.add(mesh);return mesh
+    const material=materialFor(piece,wood);materials.push(material);occluders.push(contactAO(material,pieces.length))
+    const mesh=new THREE.Mesh(geometry,material);mesh.scale.setScalar(piece.scale)
+    mesh.castShadow=piece.finish!=='glass';mesh.receiveShadow=piece.finish!=='glass';scene.add(mesh);return mesh
   })
   const size=()=>{
     const w=art.clientWidth,h=art.clientHeight;if(!w||!h)return
     camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)
   }
   const draw=(progress:number,time:number,camZ:number)=>{
-    camera.position.set(Math.sin(time*.15)*.08,0,camZ);camera.lookAt(0,0,0)
-    meshes.forEach((mesh,i)=>{mesh.position.copy(pieces[i].position);mesh.rotation.copy(pieces[i].rotation)})
+    camera.position.set(0,0,camZ);camera.lookAt(0,0,0)
+    meshes.forEach((mesh,i)=>{
+      mesh.position.copy(pieces[i].position);mesh.quaternion.copy(pieces[i].rotation)
+      for(let j=0;j<pieces.length;j++){
+        const p=pieces[j];occluders[i][j].set(p.position.x,p.position.y,p.position.z,i===j||p.finish==='glass'?0:p.radius*.72)
+      }
+    })
     renderer.render(scene,camera)
   }
+  renderer.debug.checkShaderErrors=true
   const stop=createMotion(art,stage,shell,pieces,draw,size)
   art.dataset.ready='';art.dataset.engine='webgl'
-  const lost=()=>{stop();art.removeAttribute('data-ready')}
+  let stopped=false
+  const lost=()=>{if(stopped)return;stop();art.removeAttribute('data-ready')}
   renderer.domElement.addEventListener('webglcontextlost',lost)
   return ()=>{
-    stop();for(const g of geometries.values())g.dispose();for(const m of materials.values())m.dispose();env.dispose()
+    stopped=true;stop();for(const g of geometries.values())g.dispose();for(const m of materials)m.dispose();wood.dispose();env.dispose();key.shadow.dispose()
     renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.dispose();renderer.domElement.remove()
     art.removeAttribute('data-ready');art.removeAttribute('data-engine')
   }
 }
-
 function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:true})
   if(!ctx)return ()=>{}
@@ -264,7 +406,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     ctx.clearRect(0,0,w,h);faces.length=0
     for(const body of bodies){
       const {piece,geometry,matrix,px,py,pz,sx,sy,nx,ny,nz}=body
-      matrix.makeRotationFromEuler(piece.rotation)
+      matrix.makeRotationFromQuaternion(piece.rotation)
       const pos=geometry.getAttribute('position'),normal=geometry.getAttribute('normal')
       for(let i=0;i<pos.count;i++){
         p.fromBufferAttribute(pos,i).multiplyScalar(piece.scale).applyMatrix4(matrix).add(piece.position)
@@ -283,21 +425,24 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
         const lit=clamp(N*-.43+M*.71+L*.54,0,1)
         const fill=clamp(N*.62+M*.10+L*.61,0,1)
         const rx=2*facing*N-VX,ry=2*facing*M-VY,rz=2*facing*L-VZ
-        const spec=clamp(soft(rx,-.48,.47)*soft(ry,.55,.24)*.55+soft(rx,.76,.24)*soft(ry,.1,.85)*.32+soft(ry,-.65,.13)*soft(rz,.45,1.1)*.45+Math.pow(1-facing,3)*.12,0,.86)
-        const brightness=.35+lit*.59+fill*.20+.10*(M*.5+.5)
+        const gloss=piece.finish==='metal'?.88:piece.finish==='glass'?.75:piece.finish==='ceramic'?.42:.20
+        const spec=clamp((soft(rx,-.48,.62)*soft(ry,.55,.35)*.68+soft(rx,.76,.27)*soft(ry,.1,.85)*.40+soft(ry,-.65,.17)*soft(rz,.45,1.1)*.35+Math.pow(1-facing,3)*.16)*gloss,0,.91)
+        let occlusion=1
+        for(const other of pieces){if(other===piece||other.finish==='glass')continue;const dx=other.position.x+X,dy=other.position.y+Y,dz=other.position.z-Z,d=Math.hypot(dx,dy,dz);if(d<other.radius+1.2){const gap=Math.max(0,d-other.radius*.72),direct=Math.max(0,(N*dx+M*dy+L*dz)/(d||1));occlusion*=1-.26*Math.exp(-gap*gap*2.8)*direct}}
+        const brightness=(.38+lit*.57+fill*.16+.07*(M*.5+.5))*Math.max(.60,occlusion)
         const channel=(v:number)=>Math.round(clamp(v*brightness+spec*(1-v*.49),0,1)*255)
         faces.push({body,a,b,c,z:Z,r:channel(piece.rgb[0]),g:channel(piece.rgb[1]),bcol:channel(piece.rgb[2])})
       }
     }
     faces.sort((a,b)=>a.z-b.z)
-    ctx.lineWidth=.75
+    ctx.lineWidth=.48
     for(const f of faces){
       const {sx,sy}=f.body
       ctx.fillStyle='rgb('+f.r+','+f.g+','+f.bcol+')';ctx.strokeStyle=ctx.fillStyle
       ctx.beginPath();ctx.moveTo(sx[f.a],sy[f.a]);ctx.lineTo(sx[f.b],sy[f.b]);ctx.lineTo(sx[f.c],sy[f.c]);ctx.closePath();ctx.fill();ctx.stroke()
     }
   }
-  const stop=createMotion(art,stage,shell,pieces,draw,size)
+  const stop=createMotion(art,stage,shell,pieces,draw,size,true)
   art.dataset.ready='';art.dataset.engine='canvas2d'
   return ()=>{stop();for(const geometry of geometries.values())geometry.dispose();canvas.remove();art.removeAttribute('data-ready');art.removeAttribute('data-engine')}
 }
@@ -313,6 +458,7 @@ function mount(){
   if(!art||!stage)return
   try{cleanup=webgl(shell,stage,art)}catch(error){
     console.warn('WebGL unavailable; using interactive software renderer.',error)
+    art.querySelectorAll('canvas').forEach(canvas=>canvas.remove())
     try{cleanup=software(shell,stage,art)}catch(fallbackError){console.warn('Using static fallback.',fallbackError)}
   }
 }
