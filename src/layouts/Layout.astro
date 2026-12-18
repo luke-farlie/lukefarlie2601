@@ -24,7 +24,8 @@ const path = Astro.url.pathname.replace(/^\/preview/, '') || '/'
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preload" href="/fonts/L10-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/PPNeueMontreal-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    {path === '/' && <link rel="preload" href="/fonts/PPNeueMontreal-Bold.woff2" as="font" type="font/woff2" crossorigin />}
     {preview ? <meta name="robots" content="noindex" /> : <ClientRouter />}
   </head>
   <body class="min-h-dvh text-base antialiased sm:text-lg" data-home={path === '/' ? '' : undefined}>

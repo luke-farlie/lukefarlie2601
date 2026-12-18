@@ -6,7 +6,7 @@ import { getContent } from '../lib/sanity'
 const { settings, work } = await getContent(Astro.locals.sanity)
 ---
 <Layout>
-  <HeroExperiment title={settings.homeTitle ?? 'Crafting all things digital'} cta={settings.homeCta ?? 'View projects'} />
+  <HeroExperiment title={settings.homeTitle ?? 'Crafting all things digital'} />
   <div class="home-content" data-home-content>
   {work.length > 0 && (
     <section class="relative px-6 py-20 sm:px-[4vw] sm:py-24" aria-labelledby="selected-work" data-home-reveal>

@@ -1,6 +1,6 @@
 ---
-interface Props { title: string; cta: string }
-const { title, cta } = Astro.props
+interface Props { title: string }
+const { title } = Astro.props
 ---
 <section class="hero-shell" data-hero-experiment aria-labelledby="hero-title">
   <div class="hero-stage" data-hero-stage>
@@ -8,12 +8,7 @@ const { title, cta } = Astro.props
       <div class="hero-fallback"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
     </div>
     <div class="hero-copy">
-      <p class="hero-identity">Luke Farlie <span></span> Digital designer</p>
       <h1 id="hero-title">{title}</h1>
-      <a class="hero-cta" href="/work/">
-        {cta}
-        <span aria-hidden="true">↗</span>
-      </a>
     </div>
     <p class="hero-hint">
       <span class="hero-hint-dot"></span>
@@ -36,6 +31,11 @@ const { title, cta } = Astro.props
     background: #080808;
   }
   .hero-art { position: absolute; z-index: -1; inset: 0; pointer-events: none; }
+  /* Fine static grain, matching Figma's dither. This is composited independently
+     of the renderer so the noise is stable and never adds a shader pass. */
+  .hero-art::after { content:""; position:absolute; inset:0; z-index:2; pointer-events:none;
+    background: url("/textures/hero-dither.png") repeat; background-size:128px 128px;
+    opacity:calc(.92 * var(--hero-field-opacity)); }
   .hero-art :global(canvas) { width:100%; height:100%; display:block; position:absolute; inset:0; opacity:0; transition:opacity .65s ease; }
   .hero-art[data-ready] :global(canvas:not(.hero-atmosphere)) { opacity:var(--hero-field-opacity); }
   .hero-art[data-ready] :global(.hero-atmosphere) { opacity:var(--hero-dust-opacity); }
@@ -43,24 +43,20 @@ const { title, cta } = Astro.props
   .hero-shell[data-past-intro] .hero-copy, .hero-shell[data-past-intro] .hero-hint { visibility:hidden; pointer-events:none; }
   .hero-stage::after {
     content: ""; z-index: -1; position:absolute; inset:0; pointer-events:none;
-    background: radial-gradient(ellipse at 0% 100%, rgba(5,5,5,.91) 0%, rgba(5,5,5,.50) 32%, transparent 64%), linear-gradient(0deg, rgba(5,5,5,.59) 0%, transparent 22%);
+    background: linear-gradient(0deg,rgba(5,5,5,.38),rgba(5,5,5,.09) 18%,transparent 35%);
   }
   .hero-copy {
-    padding: 6rem 0 clamp(4rem,8vh,7.5rem) max(4vw,24px);
-    width: min(55vw, 760px);
-    position:relative; z-index:1;
+    position:relative; z-index:1; width:100%; padding:0 max(4vw,16px) clamp(3.9rem,6.42svh,6.5rem);
+    text-align:center; pointer-events:none;
     transform: translateY(calc(var(--hero-scroll, 0) * -112px));
     opacity: var(--hero-copy-opacity);
   }
-  .hero-identity { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; color:#d2d2d2; font-size:clamp(.75rem,1.1vw,1rem); margin-bottom:1.4rem; }
-  .hero-identity span { width:18px; height:1px; background:#858987; }
-  h1 { font-size:clamp(3.65rem,7.2vw,8.8rem); line-height:.96; font-weight:400; letter-spacing:-.052em; max-width: 12ch; text-wrap:balance; margin:0 0 clamp(2rem,4vh,3rem); }
-  .hero-cta { display:inline-flex; gap:2.5rem; align-items:center; border:1px solid #b0b3ae; border-radius:999px; padding:.75rem .8rem .75rem 1.3rem; font-size:1rem; transition: background .25s, border-color .25s, color .25s; }
-  .hero-cta span { display:grid; place-items:center; width:2.25rem; height:2.25rem; background:#f5f5f5; color:#131817; border-radius:50%; font-size:1.2rem; transition:transform .25s ease; }
-  .hero-cta:hover, .hero-cta:focus-visible { background:#e9eee4; border-color:#e9eee4; color:#0a0b0c; }
-  .hero-cta:hover span { transform: rotate(10deg); }
-  .hero-cta:focus-visible { outline:2px solid #f5f5f5; outline-offset:5px; }
-  .hero-hint { display:none; position:absolute; bottom:2.4rem; right:4vw; font-size:.75rem; color:#c5c8c5; align-items:center; gap:.7rem; }
+  h1 {
+    font-family:var(--font-sans); font-weight:700; font-size:clamp(2.4rem,5.42328vw,7.6rem);
+    line-height:.829268; letter-spacing:.04em; text-transform:uppercase; text-wrap:balance;
+    max-width:8.5122em; margin:0 auto; color:#fff;
+  }
+  .hero-hint { display:none; position:absolute; bottom:1rem; left:50%; transform:translateX(-50%); font-size:.75rem; color:#c5c8c5; align-items:center; justify-content:center; gap:.7rem; width:max-content; max-width:calc(100% - 24px); white-space:nowrap; }
   .hero-art[data-ready] ~ .hero-hint { display:flex; opacity:var(--hero-copy-opacity); }
   .hero-hint-dot { width:6px; height:6px; border-radius:50%; background:var(--hero-accent); box-shadow:0 0 12px color-mix(in srgb,var(--hero-accent) 35%,transparent); transition:background .55s ease,box-shadow .55s ease; }
   .touch-hint,.touch-colour { display:none; }
@@ -86,12 +82,10 @@ const { title, cta } = Astro.props
     .hero-shell { height:149svh; }
     .hero-stage { min-height:560px; }
     .hero-art { inset: 0; }
-    .hero-stage::after { background: linear-gradient(0deg, rgba(5,5,5,.96) 0%, rgba(5,5,5,.55) 28%, transparent 65%); }
-    .hero-copy { width:100%; padding: 0 24px 4rem; }
-    h1 { max-width:13ch; font-size: clamp(3rem, 11vw, 5.75rem); margin-bottom:1.6rem; }
-    .hero-identity { margin-bottom: .85rem; }
-    .hero-cta { gap:1.4rem; padding:.5rem .6rem .5rem 1.05rem; }
-    .hero-hint { bottom:1.4rem; right:24px; font-size:.68rem; }
+    .hero-stage::after { background:linear-gradient(0deg,rgba(5,5,5,.48),rgba(5,5,5,.12) 25%,transparent 48%); }
+    .hero-copy { padding:0 16px max(4.65rem,8svh); }
+    h1 { font-size:clamp(2.2rem,10vw,4.1rem); max-width:min(100%,8.9em); }
+    .hero-hint { bottom:1.2rem; font-size:.68rem; gap:.5rem; flex-wrap:wrap; }
     .hero-fallback { width:100%; }
   }
   @media (pointer:coarse) { .desktop-hint,.desktop-colour { display:none; } .touch-hint,.touch-colour { display:inline; } }

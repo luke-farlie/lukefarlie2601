@@ -34,11 +34,18 @@
   --noise: 0;
 }
 
-@font-face { font-family: "L10"; font-weight: 400; font-display: swap; src: url("/fonts/L10-Regular.woff2") format("woff2"), url("/fonts/L10-Regular.woff") format("woff"); }
-@font-face { font-family: "L10"; font-weight: 600; font-display: swap; src: url("/fonts/L10-SemiBold.woff2") format("woff2"), url("/fonts/L10-SemiBold.woff") format("woff"); }
+@font-face { font-family: "PP Neue Montreal"; font-style: normal; font-weight: 100; font-display: swap; src: url("/fonts/PPNeueMontreal-Thin.woff2") format("woff2"); }
+@font-face { font-family: "PP Neue Montreal"; font-style: normal; font-weight: 300; font-display: swap; src: url("/fonts/PPNeueMontreal-Light.woff2") format("woff2"); }
+@font-face { font-family: "PP Neue Montreal Book"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/PPNeueMontreal-Book.woff2") format("woff2"); }
+@font-face { font-family: "PP Neue Montreal"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/PPNeueMontreal-Regular.woff2") format("woff2"); }
+@font-face { font-family: "PP Neue Montreal"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/PPNeueMontreal-Medium.woff2") format("woff2"); }
+@font-face { font-family: "PP Neue Montreal"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/PPNeueMontreal-Bold.woff2") format("woff2"); }
+@font-face { font-family: "PP Neue Montreal"; font-style: italic; font-weight: 100; font-display: swap; src: url("/fonts/PPNeueMontreal-ThinItalic.woff2") format("woff2"); }
+@font-face { font-family: "PP Neue Montreal"; font-style: italic; font-weight: 400; font-display: swap; src: url("/fonts/PPNeueMontreal-Italic.woff2") format("woff2"); }
+@font-face { font-family: "PP Neue Montreal"; font-style: italic; font-weight: 700; font-display: swap; src: url("/fonts/PPNeueMontreal-BoldItalic.woff2") format("woff2"); }
 
 @theme {
-  --font-sans: "L10", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "PP Neue Montreal", ui-sans-serif, system-ui, sans-serif;
   --text-display: clamp(3.125rem, 1.79rem + 4.44vw, 5.125rem);
   --text-title: clamp(2rem, 1.58rem + 1.39vw, 2.625rem);
   --text-lead: clamp(1.125rem, 0.88rem + 0.83vw, 1.5rem);
