@@ -117,20 +117,20 @@ function proxyLayout(kind:Kind):[THREE.Vector3,number][]{
 const design:{
   kind:Kind;finish:Finish;color:number;pos:[number,number,number];rot:[number,number,number];size:number
 }[]=[
-  // The large five-lobed coral ring is the focal form; every other object has a different silhouette or material.
-  {kind:'ripple',finish:'silicone',color:0xe96a4a,pos:[.15,.18,1.48],rot:[.24,-.23,-.30],size:1.12},
-  {kind:'ribbon',finish:'ceramic',color:0x9dd6b9,pos:[.30,1.75,-.77],rot:[.45,-.51,-.54],size:1.02},
-  {kind:'flute',finish:'ceramic',color:0x8caadf,pos:[-1.6,.92,-.27],rot:[.43,-.31,-.74],size:1.00},
-  {kind:'glass',finish:'glass',color:0xb3d5e9,pos:[1.50,1.32,.37],rot:[.22,.15,.67],size:.96},
-  {kind:'cube',finish:'silicone',color:0x9b7ed6,pos:[-1.16,1.94,.16],rot:[.44,-.38,.26],size:.79},
-  {kind:'spool',finish:'wood',color:0xb9895a,pos:[.15,-1.51,-.45],rot:[1.08,.19,-.45],size:1.14},
-  {kind:'blob',finish:'silicone',color:0x6e93a9,pos:[1.26,-1.44,.45],rot:[.14,.51,.98],size:1.15},
-  {kind:'orb',finish:'ceramic',color:0xf6b54d,pos:[-1.33,-1.30,.95],rot:[0,0,0],size:.98},
-  {kind:'chrome',finish:'metal',color:0xd3d9dd,pos:[-.31,.92,2.05],rot:[.86,-.33,-.70],size:1.23},
-  {kind:'pebble',finish:'ceramic',color:0xd9e3d4,pos:[-1.86,-.12,-.2],rot:[.24,.17,.65],size:.91},
-  {kind:'knot',finish:'silicone',color:0xea91b3,pos:[1.64,.06,-.46],rot:[.93,.46,.60],size:.92},
-  {kind:'cube',finish:'ceramic',color:0x657c6e,pos:[.95,2.0,-.86],rot:[.55,.70,.41],size:.71},
-  {kind:'orb',finish:'metal',color:0xb4babe,pos:[-.44,-2.09,.91],rot:[0,0,0],size:.62}
+  // The large five-lobed obsidian ring is the focal form; every other object has a different silhouette or material.
+  {kind:'ripple',finish:'silicone',color:0x26272a,pos:[.15,.18,1.48],rot:[.24,-.23,-.30],size:1.12},
+  {kind:'ribbon',finish:'ceramic',color:0x44464a,pos:[.30,1.75,-.77],rot:[.45,-.51,-.54],size:1.02},
+  {kind:'flute',finish:'ceramic',color:0x303236,pos:[-1.6,.92,-.27],rot:[.43,-.31,-.74],size:1.00},
+  {kind:'glass',finish:'glass',color:0x26282b,pos:[1.50,1.32,.37],rot:[.22,.15,.67],size:.96},
+  {kind:'cube',finish:'silicone',color:0x191b1e,pos:[-1.16,1.94,.16],rot:[.44,-.38,.26],size:.79},
+  {kind:'spool',finish:'wood',color:0x353433,pos:[.15,-1.51,-.45],rot:[1.08,.19,-.45],size:1.14},
+  {kind:'blob',finish:'silicone',color:0x3b3d40,pos:[1.26,-1.44,.45],rot:[.14,.51,.98],size:1.15},
+  {kind:'orb',finish:'ceramic',color:0x151619,pos:[-1.33,-1.30,.95],rot:[0,0,0],size:.98},
+  {kind:'chrome',finish:'metal',color:0x505156,pos:[-.31,.92,2.05],rot:[.86,-.33,-.70],size:1.23},
+  {kind:'pebble',finish:'ceramic',color:0x515255,pos:[-1.86,-.12,-.2],rot:[.24,.17,.65],size:.91},
+  {kind:'knot',finish:'silicone',color:0x27292c,pos:[1.64,.06,-.46],rot:[.93,.46,.60],size:.92},
+  {kind:'cube',finish:'ceramic',color:0x1f2023,pos:[.95,2.0,-.86],rot:[.55,.70,.41],size:.71},
+  {kind:'orb',finish:'metal',color:0x35373b,pos:[-.44,-2.09,.91],rot:[0,0,0],size:.62}
 ]
 function createPieces(){
   const random=seedRandom()
@@ -261,7 +261,7 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
 
 function studioEnvironment(renderer: THREE.WebGLRenderer) {
   const studio = new THREE.Scene()
-  studio.background = new THREE.Color(0x171b21)
+  studio.background = new THREE.Color(0x191a1c)
   const panels: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = []
   // Photographic softbox profile: a bright interior feathering into an unlit border.
   const c=document.createElement('canvas');c.width=128;c.height=128
@@ -279,8 +279,8 @@ function studioEnvironment(renderer: THREE.WebGLRenderer) {
     }))
     mesh.position.set(...pos);mesh.lookAt(0,0,0);studio.add(mesh);panels.push(mesh)
   }
-  panel(7,5,[-4,5,4],[5.2,5.05,4.85]) // warm key
-  panel(1.7,6.8,[5.2,1,3],[4.1,4.4,4.8]) // crisp vertical strip
+  panel(7,5,[-4,5,4],[5.2,5.15,5.1]) // warm key
+  panel(1.7,6.8,[5.2,1,3],[4.1,4.2,4.3]) // crisp vertical strip
   panel(5,.65,[0,-5,3],[2.4,2.45,2.6])
   panel(1.2,6,[-5,0,-2],[1.55,1.75,2.15])
   panel(3.8,2.5,[3,4,-5],[3.15,3.6,4])
@@ -294,10 +294,10 @@ function studioEnvironment(renderer: THREE.WebGLRenderer) {
 function materialFor(piece:Piece){
   const base={color:piece.color,envMapIntensity:1.05}
   switch(piece.finish){
-    case 'glass':return new THREE.MeshPhysicalMaterial({...base,color:0xe3f0f0,metalness:0,roughness:.035,transmission:1,thickness:.85,ior:1.49,attenuationColor:new THREE.Color(0x8cc9cc),attenuationDistance:2.7,clearcoat:.48,clearcoatRoughness:.04,envMapIntensity:1.3})
+    case 'glass':return new THREE.MeshPhysicalMaterial({...base,color:0xb8b9bb,metalness:0,roughness:.055,transmission:1,thickness:.85,ior:1.49,attenuationColor:new THREE.Color(0x383a3d),attenuationDistance:.95,clearcoat:.48,clearcoatRoughness:.04,envMapIntensity:1.3})
     case 'metal':return new THREE.MeshPhysicalMaterial({...base,metalness:1,roughness:piece.kind==='chrome'?.105:.26,clearcoat:piece.kind==='chrome'?.36:.06,clearcoatRoughness:.105,envMapIntensity:1.40})
-    case 'wood':return new THREE.MeshPhysicalMaterial({...base,color:0xd5ac79,roughness:.52,metalness:0,clearcoat:.09,clearcoatRoughness:.44})
-    case 'ceramic':return new THREE.MeshPhysicalMaterial({...base,metalness:0,roughness:piece.kind==='pebble'?.24:.39,clearcoat:piece.kind==='pebble'?.42:.17,clearcoatRoughness:.23,envMapIntensity:.94})
+    case 'wood':return new THREE.MeshPhysicalMaterial({...base,roughness:.52,metalness:0,clearcoat:.09,clearcoatRoughness:.44})
+    case 'ceramic':return new THREE.MeshPhysicalMaterial({...base,metalness:0,roughness:piece.kind==='orb'?.20:piece.kind==='pebble'?.29:.39,clearcoat:piece.kind==='orb'?.63:piece.kind==='pebble'?.36:.17,clearcoatRoughness:.23,envMapIntensity:.94})
     default:return new THREE.MeshPhysicalMaterial({...base,metalness:0,roughness:.64,clearcoat:.025,clearcoatRoughness:.58,sheen:.13,sheenColor:new THREE.Color(piece.color),sheenRoughness:.77,envMapIntensity:.86})
   }
 }
@@ -319,7 +319,7 @@ function surfaceGLSL(piece:Piece){
     'float pores=materialNoise(lp*vec3(125.0,4.0,125.0));',
     'float darkLine=pow(ring,12.0)*0.31+pow(pores,6.0)*0.14;',
     'float field=materialNoise(lp*vec3(8.0,0.9,7.0));',
-    'diffuseColor.rgb *= vec3(0.94,0.87,0.73)*(0.86+field*0.36-darkLine);',
+    'diffuseColor.rgb *= vec3(0.96,0.96,0.95)*(0.86+field*0.36-darkLine);',
     'float surfaceRoughness=0.08*(pores-0.5)+darkLine*0.16; float surfaceHeight=0.0015*(ring-0.5)+0.0010*(pores-0.5);'
   ].join('\n')
   if(piece.finish==='metal')return [
@@ -380,13 +380,13 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   art.append(renderer.domElement)
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(39,1,.1,100)
   const env=studioEnvironment(renderer);scene.environment=env.texture
-  const key=new THREE.DirectionalLight(0xfff2e5,2.25);key.position.set(-4.5,6,7);key.castShadow=true
+  const key=new THREE.DirectionalLight(0xf9f9f8,2.65);key.position.set(-4.5,6,7);key.castShadow=true
   key.shadow.mapSize.set(1536,1536);key.shadow.camera.left=-5;key.shadow.camera.right=5;key.shadow.camera.top=5;key.shadow.camera.bottom=-5
   key.shadow.camera.near=.5;key.shadow.camera.far=18;key.shadow.bias=-.0003;key.shadow.normalBias=.025;key.shadow.radius=4
   scene.add(key)
-  const fill=new THREE.DirectionalLight(0xdceafa,.38);fill.position.set(5,1,2);scene.add(fill)
-  const rim=new THREE.DirectionalLight(0xb6d7ff,.87);rim.position.set(0,4,-5);scene.add(rim)
-  scene.add(new THREE.HemisphereLight(0xe5e9ef,0x332e35,.18))
+  const fill=new THREE.DirectionalLight(0xf1f2f3,.50);fill.position.set(5,1,2);scene.add(fill)
+  const rim=new THREE.DirectionalLight(0xe8eaed,1.15);rim.position.set(0,4,-5);scene.add(rim)
+  scene.add(new THREE.HemisphereLight(0xe7e8e9,0x343435,.20))
   const pieces=createPieces(),geometries=new Map<Kind,THREE.BufferGeometry>()
   const materials:THREE.MeshPhysicalMaterial[]=[],occluders:THREE.Vector4[][]=[]
   const meshes=pieces.map(piece=>{
@@ -460,7 +460,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
       const lit=clamp(N*-.42+M*.71+L*.56,0,1),fill=clamp(N*.64+M*.12+L*.60,0,1)
       const rim=clamp(N*.12+M*.60-L*.78,0,1)
       const rx=2*facing*N-v.x,ry=2*facing*M-v.y,rz=2*facing*L-v.z
-      const gloss=piece.finish==='metal'?1:piece.finish==='glass'?.92:piece.finish==='ceramic'?.36:.075
+      const gloss=piece.finish==='metal'?1:piece.finish==='glass'?.92:piece.finish==='ceramic'?(piece.kind==='orb'?.62:.32):.07
       const keyBox=soft(rx,-.47,.47)*soft(ry,.56,.35),strip=soft(rx,.76,.12)*soft(ry,.1,.80),under=soft(ry,-.65,.11)*soft(rz,.45,.92)
       const spec=clamp((keyBox*.81+strip*.90+under*.52+Math.pow(1-facing,3)*.21)*gloss,0,1)
       let ao=1
@@ -476,10 +476,10 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
       const metal=piece.finish==='metal',glass=piece.finish==='glass'
       // Chrome reflects dark studio walls and high-contrast softboxes, not gray diffuse light.
       const reflect=clamp(.13+.12*Math.max(0,ry)+spec*.90+under*.17,0,1)*Math.max(.65,Math.sqrt(ao))
-      const ch=(col:number)=>clamp(metal?reflect*(.84+.16*col):col*brightness+spec*(1-col*.22),0,1)*255
+      const ch=(col:number)=>clamp(metal?reflect*(.62+.38*col):col*brightness+spec*(1-col*.22),0,1)*255
       red[i]=ch(piece.rgb[0]);green[i]=ch(piece.rgb[1]);blue[i]=ch(piece.rgb[2])
-      if(glass){red[i]=Math.min(255,145+spec*110);green[i]=Math.min(255,180+spec*75);blue[i]=Math.min(255,190+spec*65)}
-      alpha[i]=glass?clamp(.12+Math.pow(1-facing,2)*.70+spec*.64,.12,.96):1
+      if(glass){red[i]=Math.min(255,38+spec*205);green[i]=Math.min(255,40+spec*205);blue[i]=Math.min(255,43+spec*205)}
+      alpha[i]=glass?clamp(.32+Math.pow(1-facing,2)*.52+spec*.64,.32,.96):1
     }
   }
   function drawBody(body:Body,glass=false){
@@ -521,7 +521,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
               const phase=Math.hypot(xLocal+.44+Math.sin(yLocal*2.2+zLocal*7)*.038,zLocal+.16)*74+Math.sin(zLocal*17+xLocal*11)*1.8
               const ring=.5+.5*Math.sin(phase),dark=Math.pow(ring,11)*.31
               modulation=(.93+.105*Math.sin(phase*.41)-dark)*(1+(grit-.5)*.12)
-              data[k]=r*modulation*1.10;data[k+1]=g*modulation*1.01;data[k+2]=bl*modulation*.91
+              data[k]=r*modulation*1.02;data[k+1]=g*modulation;data[k+2]=bl*modulation*.99
             }else{data[k]=r*modulation;data[k+1]=g*modulation;data[k+2]=bl*modulation}
             data[k+3]=255
           }
