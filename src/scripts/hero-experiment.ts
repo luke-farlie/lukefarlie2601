@@ -186,7 +186,7 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
   const render=()=>draw(reduced.matches?0:scroll,reduced.matches?0:elapsed,cameraZ())
   const tick=(now:number)=>{
     if(disposed||!visible||document.hidden||reduced.matches){frame=0;return}
-    const dt=last?Math.min(.045,(now-last)/1000):0;last=now;accum+=dt
+    const dt=last?Math.min(lowPower?.105:.055,(now-last)/1000):0;last=now;accum+=dt
     const step=1/90
     while(accum>=step){
       if(active){
@@ -223,35 +223,61 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const renderer=new THREE.WebGLRenderer({alpha:true,antialias:false,powerPreference:'high-performance'})
   renderer.setClearColor(0,0);renderer.outputColorSpace=THREE.SRGBColorSpace;art.append(renderer.domElement)
   const pieces=createPieces(),count=pieces.length,scene=new THREE.Scene(),camera=new THREE.Camera()
-  const uniforms={uSphere:{value:pieces.map(()=>new THREE.Vector4())},uMat:{value:pieces.map(p=>new THREE.Vector2(p.finish==='glass'?1:p.finish==='chrome'?2:0,p.rgb[0]))},uCameraZ:{value:10.8},uAspect:{value:1},uResolution:{value:new THREE.Vector2(1,1)}}
+  const uniforms={uSphere:{value:pieces.map(()=>new THREE.Vector4())},uMat:{value:pieces.map(p=>new THREE.Vector2(p.finish==='glass'?1:p.finish==='chrome'?2:0,p.rgb[0]))},uCameraZ:{value:10.8},uAspect:{value:1},uResolution:{value:new THREE.Vector2(1,1)},uQuality:{value:1}}
   const vertexShader='varying vec2 vRayUv;void main(){vRayUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}'
   const fragmentShader=[
     '#define N '+count,
-    'varying vec2 vRayUv;uniform vec4 uSphere[N];uniform vec2 uMat[N];uniform float uCameraZ,uAspect;uniform vec2 uResolution;',
+    'varying vec2 vRayUv;uniform vec4 uSphere[N];uniform vec2 uMat[N];uniform float uCameraZ,uAspect,uQuality;uniform vec2 uResolution;',
     'struct Hit{float t;int i;vec3 p;vec3 n;};',
-    'float panel(vec3 d,vec3 p,vec2 size,float power){vec3 n=normalize(p),u=normalize(cross(vec3(0.,1.,0.),n)),v=cross(n,u);float f=dot(n,d);if(f<.03)return 0.;vec2 q=abs(vec2(dot(d,u),dot(d,v)))*length(p)*2./(f*size);float e=1.-smoothstep(.86,1.,max(q.x,q.y));return power*e;}',
+    'float panel(vec3 d,vec3 p,vec2 size,float power){vec3 n=normalize(p),u=normalize(cross(vec3(0.,1.,0.),n)),v=cross(n,u);float f=dot(n,d);if(f<.03)return 0.;vec2 q=abs(vec2(dot(d,u),dot(d,v)))*length(p)*2./(f*size);vec2 r=max(q-vec2(.91),vec2(0.));float corner=length(r);float e=1.-smoothstep(.01,.11,corner);float edge=1.-smoothstep(.76,1.01,max(q.x,q.y));float diffuser=.72+.28*exp(-dot(q,q)*.38);return power*e*edge*diffuser;}',
     'float environment(vec3 d){float l=.002+.009*max(d.y,0.);',
     'l+=panel(d,vec3(-4.,6.,4.),vec2(7.,3.8),5.0);l+=panel(d,vec3(0.1,7.,2.),vec2(3.8,4.6),5.7);l+=panel(d,vec3(4.5,5.,3.),vec2(3.0,4.0),5.2);',
     'l+=panel(d,vec3(5.,.4,3.),vec2(1.4,5.),3.2);l+=panel(d,vec3(-5.,.5,-3.),vec2(2.,4.),2.1);l+=panel(d,vec3(0.,-5.,3.),vec2(4.5,.9),2.4);',
     'l+=panel(d,vec3(-2.,2.3,-6.),vec2(3.4,3.0),3.5);l+=panel(d,vec3(2.5,-1.4,-5.5),vec2(1.5,3.1),2.4);return l;}',
-    'Hit cast(vec3 o,vec3 d,int skip){float best=100.;int id=-1;for(int j=0;j<N;j++){if(j==skip)continue;vec4 s=uSphere[j];vec3 oc=o-s.xyz;float b=dot(d,oc),c=dot(oc,oc)-s.w*s.w,disc=b*b-c;if(disc<0.)continue;float t=-b-sqrt(disc);if(t>.003&&t<best){id=j;best=t;}}vec3 p=o+d*best;vec3 n=id<0?vec3(0.):normalize(p-uSphere[max(id,0)].xyz);return Hit(best,id,p,n);}',
-    'float matte(Hit h){vec3 n=h.n;float key=max(dot(n,normalize(vec3(-.39,.70,.60))),0.),fill=max(dot(n,normalize(vec3(.66,.12,.74))),0.),rim=max(dot(n,normalize(vec3(.18,.57,-.80))),0.);float ao=1.;',
+    'Hit traceSphereHit(vec3 o,vec3 d,int skip){float best=100.;int id=-1;for(int j=0;j<N;j++){if(j==skip)continue;vec4 s=uSphere[j];vec3 oc=o-s.xyz;float b=dot(d,oc),c=dot(oc,oc)-s.w*s.w,disc=b*b-c;if(disc<0.)continue;float t=-b-sqrt(disc);if(t>.003&&t<best){id=j;best=t;}}vec3 p=o+d*best;vec3 n=id<0?vec3(0.):normalize(p-uSphere[max(id,0)].xyz);return Hit(best,id,p,n);}',
+    'float softDiffuse(float c,float width){return max(0.,.5*(c+sqrt(c*c+width*width))-.5*width*.28);}',
+    'float matte(Hit h){vec3 n=h.n;float key=softDiffuse(dot(n,normalize(vec3(-.39,.70,.60))),.22),fill=softDiffuse(dot(n,normalize(vec3(.66,.12,.74))),.17),rim=softDiffuse(dot(n,normalize(vec3(.18,.57,-.80))),.15);float ao=1.;',
     'for(int j=0;j<N;j++){if(j==h.i||uMat[j].x>0.5)continue;vec4 s=uSphere[j];vec3 delta=s.xyz-h.p;float d=length(delta);if(d<s.w+.75){float c=max(0.,dot(n,delta/max(d,.001)));float gap=max(0.,d-s.w);ao*=1.-.45*c*exp(-gap*gap*7.);}}',
-    'float g=uMat[h.i].y;return g*g*(.032+1.62*key+.27*fill+.72*rim)*max(.28,ao);}',
-    'void lens(Hit h,vec3 d,out vec3 exitP,out vec3 exitD,out float f,out float ef){float cosI=clamp(-dot(d,h.n),0.,1.);f=.039+.961*pow(1.-cosI,5.);vec3 inside=refract(d,h.n,1./1.49);float distance=-2.*uSphere[h.i].w*dot(inside,h.n);exitP=h.p+inside*distance;vec3 normal=normalize(exitP-uSphere[h.i].xyz);exitD=refract(inside,-normal,1.49);if(dot(exitD,exitD)<.001)exitD=reflect(inside,normal);exitD=normalize(exitD);ef=.039+.961*pow(1.-clamp(dot(exitD,normal),0.,1.),5.);}',
-    'float transport(vec3 o,vec3 d,int skip){float power=1.,light=0.;for(int bounce=0;bounce<4;bounce++){Hit h=cast(o,d,skip);if(h.i<0)return light+power*environment(d);float kind=uMat[h.i].x;if(kind<.5)return light+power*matte(h);vec3 r=reflect(d,h.n);if(kind>1.5){power*=.91;d=r;o=h.p+d*.004;skip=h.i;continue;}vec3 e,t;float f,ef;lens(h,d,e,t,f,ef);light+=power*f*environment(r);power*=max(.02,(1.-f)*(1.-ef)*.985);d=t;o=e+d*.004;skip=h.i;}return light+power*environment(d)*.87;}',
-    'float shade(Hit h,vec3 d){float kind=uMat[h.i].x;if(kind<.5)return matte(h);vec3 r=reflect(d,h.n);if(kind>1.5)return .96*transport(h.p+r*.004,r,h.i);vec3 e,t;float f,ef;lens(h,d,e,t,f,ef);float reflected=transport(h.p+r*.004,r,h.i);float transmitted=transport(e+t*.004,t,h.i);return f*reflected+(1.-f)*(1.-ef)*transmitted+.13*ef*environment(r);}',
-    'vec2 sampleRay(vec3 o,vec3 d){Hit h=cast(o,d,-1);if(h.i<0)return vec2(0.0);return vec2(shade(h,d),1.0);}',
-    'void main(){vec2 uv=vRayUv*2.-1.;vec3 origin=vec3(0.,0.,uCameraZ);vec3 dir=normalize(vec3(uv.x*uAspect*.3541186,uv.y*.3541186,-1.));Hit h=cast(origin,dir,-1);if(h.i<0){gl_FragColor=vec4(0.);return;}float light=shade(h,dir);float alpha=1.;',
-    // Small depth-dependent aperture samples produce subtle lens defocus on extreme layers.
-    'float defocus=abs(h.p.z-.46);if(defocus>1.1){float t=(uCameraZ-.46)/-dir.z;vec3 focus=origin+dir*t;vec2 pattern=fract(gl_FragCoord.xy*.5)*2.-1.;vec3 o=origin+vec3((pattern+vec2(.3,-.3))*.065,0.);vec2 s=sampleRay(o,normalize(focus-o));light=mix(light,s.x,.35);alpha=mix(alpha,s.y,.35);}',
-    'float tone=sqrt(clamp(1.-exp(-max(0.,light)*1.15),0.,1.));gl_FragColor=vec4(vec3(tone),alpha);}'
+    'float g=uMat[h.i].y;return g*g*(.022+1.78*key+.24*fill+.68*rim)*max(.28,ao);}',
+    'void lens(Hit h,vec3 d,out vec3 exitP,out vec3 exitD,out float f,out float ef){float cosI=clamp(-dot(d,h.n),0.,1.);f=.039+.961*pow(1.-cosI,5.);vec3 inside=refract(d,h.n,1./1.49);float travelDistance=-2.*uSphere[h.i].w*dot(inside,h.n);exitP=h.p+inside*travelDistance;vec3 normal=normalize(exitP-uSphere[h.i].xyz);exitD=refract(inside,-normal,1.49);if(dot(exitD,exitD)<.001)exitD=reflect(inside,normal);exitD=normalize(exitD);ef=.039+.961*pow(1.-clamp(dot(exitD,normal),0.,1.),5.);}',
+    'float transport(vec3 o,vec3 d,int skip){float power=1.,light=0.;for(int bounce=0;bounce<5;bounce++){Hit h=traceSphereHit(o,d,skip);if(h.i<0)return light+power*environment(d);float kind=uMat[h.i].x;if(kind<.5)return light+power*matte(h);vec3 r=reflect(d,h.n);if(kind>1.5){power*=.91;d=r;o=h.p+d*.004;skip=h.i;continue;}vec3 e,t;float f,ef;lens(h,d,e,t,f,ef);light+=power*f*environment(r);power*=max(.02,(1.-f)*(1.-ef)*.985);d=t;o=e+d*.004;skip=h.i;}return light+power*environment(d)*.87;}',
+    'float shade(Hit h,vec3 d){float kind=uMat[h.i].x;if(kind<.5)return matte(h);vec3 r=reflect(d,h.n);if(kind>1.5)return .97*transport(h.p+r*.004,r,h.i);vec3 e,t;float f,ef;lens(h,d,e,t,f,ef);float reflected=transport(h.p+r*.004,r,h.i);float transmitted=transport(e+t*.004,t,h.i);float internalLight=0.;if(ef>.055&&uQuality>.7){vec3 inside=refract(d,h.n,1./1.49),en=normalize(e-uSphere[h.i].xyz),bounce=reflect(inside,en);float l=-2.*uSphere[h.i].w*dot(bounce,en);vec3 e2=e+bounce*l,n2=normalize(e2-uSphere[h.i].xyz);vec3 t2=refract(bounce,-n2,1.49);if(dot(t2,t2)>.005)internalLight=transport(e2+normalize(t2)*.004,normalize(t2),h.i);}return f*reflected+(1.-f)*(1.-ef)*transmitted+(1.-f)*ef*.82*internalLight;}',
+    'vec2 sampleRay(vec3 o,vec3 d){Hit h=traceSphereHit(o,d,-1);if(h.i<0)return vec2(0.0);return vec2(shade(h,d),1.0);}',
+    'vec3 cameraRay(vec2 uv){return normalize(vec3(uv.x*uAspect*.3541186,uv.y*.3541186,-1.));}',
+    'float displayTone(float l){return sqrt(clamp(1.-exp(-max(0.,l)*1.13),0.,1.));}',
+    'void main(){vec2 uv=vRayUv*2.-1.;vec3 origin=vec3(0.,0.,uCameraZ),dir=cameraRay(uv);Hit h=traceSphereHit(origin,dir,-1);float light=h.i<0?0.:shade(h,dir),alpha=h.i<0?0.:1.;',
+    // Anti-alias high-contrast glass/reflection boundaries with two targeted subpixel rays.
+    'float tone=displayTone(light);float edge=fwidth(tone)+fwidth(alpha);if(uQuality>.5&&edge>.19){vec2 dp=vec2(.62,.62)/uResolution;vec2 s1=sampleRay(origin,cameraRay(uv+dp));vec2 s2=sampleRay(origin,cameraRay(uv-dp));light=(light+s1.x+s2.x)/3.;alpha=(alpha+s1.y+s2.y)/3.;}',
+    // Aperture blur only affects out-of-focus foreground and background spheres.
+    'if(h.i>=0){float defocus=abs(h.p.z-.57);if(defocus>1.25&&uQuality>.65){float t=(uCameraZ-.57)/-dir.z;vec3 focus=origin+dir*t;vec2 pattern=fract(gl_FragCoord.xy*.5)*2.-1.;vec3 o=origin+vec3((pattern+vec2(.3,-.3))*.085,0.);vec2 s=sampleRay(o,normalize(focus-o));light=mix(light,s.x,.31);alpha=mix(alpha,s.y,.31);}}',
+    'gl_FragColor=vec4(vec3(displayTone(light/max(alpha,.01))),alpha);}'
   ].join('\n')
   const material=new THREE.ShaderMaterial({uniforms,vertexShader,fragmentShader,transparent:true,depthWrite:false,depthTest:false})
   const geometry=new THREE.PlaneGeometry(2,2);const quad=new THREE.Mesh(geometry,material);quad.frustumCulled=false;scene.add(quad)
   renderer.debug.onShaderError=()=>{throw new Error('Optical shader compilation failed')}
-  const size=()=>{const w=art.clientWidth,h=art.clientHeight;if(!w||!h)return;renderer.setPixelRatio(Math.min(devicePixelRatio,1.15,Math.sqrt(850000/(w*h))));renderer.setSize(w,h,false);uniforms.uAspect.value=w/h;uniforms.uResolution.value.set(renderer.domElement.width,renderer.domElement.height)}
-  const draw=(progress:number,time:number,camZ:number)=>{uniforms.uCameraZ.value=camZ;for(let i=0;i<pieces.length;i++){const p=pieces[i];uniforms.uSphere.value[i].set(p.position.x,p.position.y,p.position.z,p.radius)}renderer.render(scene,camera)}
+  // Render at near-native Retina density when feasible. The quality controller
+  // responds to real frame cadence rather than forcing a fixed blurry low resolution.
+  let quality=1.0,lastFrame=0,average=17,lastAdjust=0,goal=1.0,cssW=1,cssH=1
+  function applySize(){renderer.setPixelRatio(quality);renderer.setSize(cssW,cssH,false);uniforms.uAspect.value=cssW/cssH;uniforms.uResolution.value.set(renderer.domElement.width,renderer.domElement.height);uniforms.uQuality.value=quality>=1.05?1:quality>=.82?.66:.35}
+  const size=()=>{
+    cssW=Math.max(1,art.clientWidth);cssH=Math.max(1,art.clientHeight)
+    goal=Math.min(Math.max(1.35,devicePixelRatio),1.8,Math.sqrt(2200000/(cssW*cssH)))
+    quality=Math.min(goal,Math.max(1.0,Math.min(1.35,devicePixelRatio)));applySize()
+  }
+  const draw=(progress:number,time:number,camZ:number)=>{
+    const now=performance.now()
+    if(lastFrame&&now-lastFrame<250)average=average*.93+(now-lastFrame)*.07
+    lastFrame=now
+    if(now-lastAdjust>1400){
+      const before=quality
+      if(average>42)quality=Math.max(.70,quality*.88)
+      else if(average<25)quality=Math.min(goal,quality+.10)
+      if(Math.abs(quality-before)>.02)applySize()
+      lastAdjust=now
+    }
+    uniforms.uCameraZ.value=camZ;for(let i=0;i<pieces.length;i++){const p=pieces[i];uniforms.uSphere.value[i].set(p.position.x,p.position.y,p.position.z,p.radius)}
+    renderer.render(scene,camera)
+  }
   const stop=createMotion(art,stage,shell,pieces,draw,size)
   art.dataset.ready='';art.dataset.engine='webgl'
   const lost=()=>{stop();art.removeAttribute('data-ready')}
@@ -280,9 +306,10 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const n=pieces.length,cx=new Float32Array(n),cy=new Float32Array(n),cz=new Float32Array(n),radius=new Float32Array(n),r2=new Float32Array(n),glass=new Uint8Array(n),base=new Float32Array(n)
   pieces.forEach((p,i)=>{radius[i]=p.radius;r2[i]=p.radius*p.radius;glass[i]=p.finish==='glass'?1:p.finish==='chrome'?2:0;base[i]=p.rgb[0]*.30+p.rgb[1]*.59+p.rgb[2]*.11})
   let w=1,h=1,focal=1,image=ctx.createImageData(1,1),depth=new Float32Array(1),owner=new Int16Array(1),rayX=new Float32Array(1),rayY=new Float32Array(1),rayZ=new Float32Array(1),snapshot=new Uint8ClampedArray(4)
-  function size(){
+  let lastRender=-1000,lastQuality=0,settled=true,qualityRatio=.85
+  function size(high=settled){
     const cw=art.clientWidth,ch=art.clientHeight;if(!cw||!ch)return
-    const ratio=Math.min(.91,Math.sqrt(510000/(cw*ch)))
+    const ratio=high?Math.min(1.5,Math.sqrt(1130000/(cw*ch))):Math.min(qualityRatio,Math.sqrt(680000/(cw*ch)))
     w=Math.max(1,Math.round(cw*ratio));h=Math.max(1,Math.round(ch*ratio));focal=h/(2*Math.tan(39*Math.PI/360))
     canvas.width=w;canvas.height=h;image=ctx.createImageData(w,h);depth=new Float32Array(w*h);owner=new Int16Array(w*h);rayX=new Float32Array(w*h);rayY=new Float32Array(w*h);rayZ=new Float32Array(w*h);snapshot=new Uint8ClampedArray(w*h*4)
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -296,22 +323,24 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
       const dot=x*p.nx+y*p.ny+z*p.nz
       if(dot<=.05)continue
       const u=Math.abs(x*p.ux+y*p.uy+z*p.uz)/(dot*p.halfW),v=Math.abs(x*p.vx+y*p.vy+z*p.vz)/(dot*p.halfH)
-      const t=clamp((1-Math.max(u,v))*7,0,1);light+=p.strength*t*t*(3-2*t)
+      const corner=Math.hypot(Math.max(0,u-.91),Math.max(0,v-.91)),c=clamp((.11-corner)/.10,0,1),t=clamp((1.01-Math.max(u,v))/.25,0,1)
+      const diffuser=.72+.28*Math.exp(-(u*u+v*v)*.38);light+=p.strength*c*c*(3-2*c)*t*t*(3-2*t)*diffuser
     }
     return light
   }
   const display=(v:number)=>255*Math.sqrt(clamp(1-Math.exp(-Math.max(0,v)*1.1),0,1))
+  const softDiffuse=(c:number,w:number)=>Math.max(0,.5*(c+Math.sqrt(c*c+w*w))-.14*w)
   function matte(i:number,nx:number,ny:number,nz:number,px:number,py:number,pz:number){
-    const key=Math.max(0,-.40*nx+.68*ny+.61*nz),fill=Math.max(0,.66*nx+.12*ny+.74*nz),rim=Math.max(0,.18*nx+.57*ny-.80*nz)
+    const key=softDiffuse(-.40*nx+.68*ny+.61*nz,.22),fill=softDiffuse(.66*nx+.12*ny+.74*nz,.17),rim=softDiffuse(.18*nx+.57*ny-.80*nz,.15)
     let ao=1
     for(let j=0;j<n;j++){if(j===i||glass[j])continue;const dx=cx[j]-px,dy=cy[j]-py,dz=cz[j]-pz,d2=dx*dx+dy*dy+dz*dz,reach=radius[j]+.7
       if(d2<reach*reach){const d=Math.sqrt(d2),dir=Math.max(0,(nx*dx+ny*dy+nz*dz)/Math.max(.001,d)),gap=Math.max(0,d-radius[j]);ao*=1-.45*dir*Math.exp(-gap*gap*7)}
     }
-    return base[i]*base[i]*(.032+1.62*key+.27*fill+.72*rim)*Math.max(.28,ao)
+    return base[i]*base[i]*(.022+1.78*key+.24*fill+.68*rim)*Math.max(.28,ao)
   }
   function through(x:number,y:number,z:number,dx:number,dy:number,dz:number,exclude:number){
     let light=0,power=1
-    for(let bounce=0;bounce<4;bounce++){
+    for(let bounce=0;bounce<5;bounce++){
       let nearest=100,hit=-1
       for(let j=0;j<n;j++){
         if(j===exclude)continue
@@ -356,7 +385,22 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     const transmission=through(x2+ox*.004,y2+oy*.004,z2+oz*.004,ox,oy,oz,i)
     return reflection*f+transmission*(1-f)*(1-exitF)+env(rx,ry,rz)*exitF*.13
   }
+  // Trace extra subpixel rays only at high-contrast edges, preserving the clean
+  // silhouette and refractive highlights without oversampling empty pixels.
+  function subpixel(x:number,y:number,camZ:number){
+    const uu=(x-w*.5)/focal,vv=(h*.5-y)/focal,len=Math.hypot(uu,vv,1),dx=uu/len,dy=vv/len,dz=-1/len
+    let near=100,hit=-1
+    for(let j=0;j<n;j++){const wx=-cx[j],wy=-cy[j],wz=camZ-cz[j],b=dx*wx+dy*wy+dz*wz,c=wx*wx+wy*wy+wz*wz-r2[j],disc=b*b-c;if(disc<0)continue;const t=-b-Math.sqrt(disc);if(t>0&&t<near){near=t;hit=j}}
+    if(hit<0)return -1
+    const px=dx*near,py=dy*near,pz=camZ+dz*near,inv=1/radius[hit],nx=(px-cx[hit])*inv,ny=(py-cy[hit])*inv,nz=(pz-cz[hit])*inv
+    return display(glass[hit]?optical(hit,px,py,pz,nx,ny,nz,dx,dy,dz):matte(hit,nx,ny,nz,px,py,pz))
+  }
   function draw(progress:number,time:number,camZ:number){
+    const start=performance.now(),moving=pieces.some(p=>p.velocity.lengthSq()>.105)
+    // Reduce cost only while pieces are actively colliding; restore the HD image as they settle.
+    if(start-lastQuality>170&&moving===settled){settled=!moving;size(settled);lastQuality=start;lastRender=-1000}
+    if(settled&&start-lastRender<150)return
+    lastRender=start;
     const data=image.data;data.fill(0);owner.fill(-1);depth.fill(Infinity)
     // Build a nearest-hit buffer only over each projected sphere's footprint.
     for(let i=0;i<n;i++){
@@ -383,10 +427,22 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     }
     // Depth-of-field falloff: subtle optical softness on the far/near layers.
     snapshot.set(data)
+    if(settled){
+      for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+        const k=y*w+x,j=k*4,i=owner[k]
+        if(i<0&&owner[k+1]<0&&owner[k-1]<0&&owner[k+w]<0&&owner[k-w]<0)continue
+        const a=snapshot[j+3],tone=snapshot[j]
+        if(Math.abs(tone-snapshot[j+4])<52&&Math.abs(tone-snapshot[j-4])<52&&Math.abs(tone-snapshot[j-w*4])<52&&Math.abs(tone-snapshot[j+w*4])<52&&a===snapshot[j+7]&&a===snapshot[j-1]&&a===snapshot[j-w*4+3]&&a===snapshot[j+w*4+3])continue
+        const v1=subpixel(x+.22,y+.22,camZ),v2=subpixel(x+.78,y+.78,camZ),count=(a?1:0)+(v1>=0?1:0)+(v2>=0?1:0)
+        if(!count){data[j+3]=0;continue}
+        const value=((a?tone:0)+Math.max(0,v1)+Math.max(0,v2))/count;data[j]=value;data[j+1]=value;data[j+2]=value;data[j+3]=Math.round(count/3*255)
+      }
+      snapshot.set(data)
+    }
     for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
       const k=y*w+x,i=owner[k];if(i<0)continue
       const z=cz[i],defocus=Math.abs(z-.46);if(defocus<1.30)continue
-      const mix=clamp((defocus-1.3)*.26,0,.42),d=defocus>2.0?2:1,a=k*4
+      const mix=clamp((defocus-1.3)*.22,0,.36),d=defocus>2.0?2:1,a=k*4
       const p1=(k-d)*4,p2=(k+d)*4,p3=(k-d*w)*4,p4=(k+d*w)*4
       for(let channel=0;channel<4;channel++)data[a+channel]=snapshot[a+channel]*(1-mix)+(snapshot[p1+channel]+snapshot[p2+channel]+snapshot[p3+channel]+snapshot[p4+channel])*.25*mix
     }
