@@ -8,16 +8,14 @@ const links = [
 const path = Astro.url.pathname.replace(/^\/preview/, '') || '/'
 const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWith(href.slice(0, -1)))
 ---
-<header class="absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 py-4 sm:px-6 xl:px-[4vw] xl:py-[3vw]">
-  <a href="/" class="grid size-11 place-items-center" aria-label="Luke Farlie, home">
-    <svg class="h-6 w-auto fill-current" viewBox="0 0 17 23" aria-hidden="true">
-      <path d="M12.7 18.7h4v4h-4zM10.7 18.7v4H.3V.3h4.6v18.4z" />
-    </svg>
+<header class="menu-idle" aria-label="Site header">
+  <a href="/" class="menu-brand" aria-label="Luke Farlie, home">
+    <span class="menu-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
   </a>
-  <button type="button" class="group btn btn-ghost btn-square" popovertarget="nav" aria-label="Open menu">
-    <span class="relative block h-2.5 w-6" aria-hidden="true">
-      <span class="absolute top-0 left-0 h-0.5 w-6 bg-current transition-transform duration-300 group-hover:translate-y-0.5"></span>
-      <span class="absolute bottom-0 left-0 h-0.5 w-6 bg-current transition-transform duration-300 group-hover:-translate-y-0.5"></span>
+  <span class="menu-greeting" aria-hidden="true">Hello!</span>
+  <button type="button" class="menu-trigger" popovertarget="nav" aria-label="Open menu">
+    <span class="menu-dots" aria-hidden="true">
+      {Array.from({length:4},() => <img src="/icons/menu-dot.svg" alt="" width="5" height="5" />)}
     </span>
   </button>
 </header>
@@ -37,3 +35,44 @@ const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWi
     ))}
   </ul>
 </nav>
+
+<style>
+  .menu-idle {
+    position: fixed; z-index: 10; left: 50%; top: clamp(16px,4.0733svh,40px); transform:translateX(-50%);
+    display:grid; grid-template-columns:42px minmax(0,1fr) 42px; align-items:center;
+    width:min(346px,calc(100% - 32px)); height:54px; padding:6px; box-sizing:border-box;
+    border-radius:8px; color:#fff; background:rgba(0,0,0,.10);
+    -webkit-backdrop-filter:blur(17px); backdrop-filter:blur(17px);
+  }
+  .menu-brand {
+    display:grid; place-items:center; width:42px; height:42px; border-radius:4px;
+    background:#000; color:#d9d9d9; outline-offset:3px;
+  }
+  .menu-brand-mark { position:relative; display:block; width:20px; height:19px; }
+  .menu-brand-mark i { position:absolute; display:block; background:currentColor; }
+  .menu-brand-mark i:nth-child(1) { left:0; top:0; width:4px; height:19px; }
+  .menu-brand-mark i:nth-child(2) { left:0; bottom:0; width:11px; height:4px; }
+  .menu-brand-mark i:nth-child(3) { right:0; bottom:0; width:4px; height:4px; }
+  .menu-greeting {
+    justify-self:center; font:italic 700 14px/14px var(--font-sans);
+    text-transform:uppercase; text-align:center; color:#fff; pointer-events:none;
+    text-shadow:0 1px 5px #0008;
+  }
+  .menu-trigger {
+    width:42px; height:42px; display:grid; place-items:center; cursor:pointer;
+    color:inherit; background:none; border:0; border-radius:4px; outline-offset:3px;
+    transition:background .2s ease;
+  }
+  .menu-trigger:hover { background:rgba(255,255,255,.08); }
+  .menu-dots {
+    display:grid; grid-template-columns:repeat(2,5px); grid-template-rows:repeat(2,5px); gap:4px;
+    transform:translate(1px,-2px); filter:drop-shadow(0 1px 3px #0008);
+  }
+  .menu-dots img { display:block; width:5px; height:5px; }
+  .menu-brand:focus-visible, .menu-trigger:focus-visible { outline:2px solid #fff; }
+  @media (max-width:600px) { .menu-idle { top: max(16px,env(safe-area-inset-top)); } }
+  @media (prefers-reduced-motion:reduce) { .menu-trigger { transition:none; } }
+  @supports not ((backdrop-filter:blur(17px)) or (-webkit-backdrop-filter:blur(17px))) {
+    .menu-idle { background:rgba(12,12,12,.88); }
+  }
+</style>
