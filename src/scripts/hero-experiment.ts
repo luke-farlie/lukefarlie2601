@@ -178,7 +178,26 @@ function createPhysics(pieces:Piece[],onImpact:Impact){
     }
   }
 }
-type View={rotation:THREE.Quaternion;inverse:THREE.Quaternion;u:number;v:number;activity:number;pulse:number;travel:number;flow:number;direction:number}
+type Palette={name:string;shadow:RGB;light:RGB;core:RGB;dust:RGB;amount:number}
+// Display-space colours: the low-lit material and the emitting light have
+// separate hues, so each look is a relighting rather than a global tint.
+const palettes:Palette[]=[
+  {name:'Monochrome',shadow:[1,1,1],light:[1,1,1],core:[1,1,1],dust:[1,1,1],amount:0},
+  {name:'Cobalt / Ember',shadow:[.14,.28,.98],light:[1,.34,.31],core:[1,.53,.35],dust:[.74,.80,1],amount:1},
+  {name:'Petrol / Citrine',shadow:[.075,.58,.48],light:[.81,1,.31],core:[.90,1,.57],dust:[.72,1,.87],amount:1},
+  {name:'Violet / Rose',shadow:[.39,.15,.83],light:[1,.39,.67],core:[1,.65,.78],dust:[.90,.73,1],amount:1},
+  {name:'Midnight / Ice',shadow:[.16,.32,.60],light:[.33,.86,1],core:[.70,.94,1],dust:[.69,.88,1],amount:1},
+  {name:'Oxide / Gold',shadow:[.55,.17,.10],light:[1,.70,.26],core:[1,.85,.51],dust:[1,.80,.56],amount:1}
+]
+const makePalette=(p:Palette):Palette=>({name:p.name,amount:p.amount,shadow:[...p.shadow],light:[...p.light],core:[...p.core],dust:[...p.dust]})
+function approachPalette(current:Palette,target:Palette,t:number){
+  current.amount+=(target.amount-current.amount)*t
+  if(Math.abs(current.amount-target.amount)<.001)current.amount=target.amount
+  for(const key of ['shadow','light','core','dust'] as const)for(let j=0;j<3;j++)current[key][j]+=(target[key][j]-current[key][j])*t
+  current.name=target.name
+}
+const toRgb=(rgb:RGB)=>rgb.map(v=>Math.round(v*255)).join(',')
+type View={rotation:THREE.Quaternion;inverse:THREE.Quaternion;u:number;v:number;activity:number;pulse:number;travel:number;flow:number;direction:number;palette:Palette}
 const ramp=(a:number,b:number,t:number)=>{const v=clamp((t-a)/(b-a),0,1);return v*v*(3-2*v)}
 function flightPosition(p:Piece,view:View,out:THREE.Vector3){
   out.copy(p.position).applyQuaternion(view.rotation)
@@ -193,8 +212,18 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
   const simulate=createPhysics(pieces,audio.impact)
   const cursor=vec(),cursorVelocity=vec(),target=vec(),previous=vec(),ray=vec(),rotated=vec(),cameraOrigin=vec()
   const angles=new THREE.Euler(0,0,0,'YXZ')
-  const view:View={rotation:new THREE.Quaternion(),inverse:new THREE.Quaternion(),u:0,v:0,activity:0,pulse:0,travel:0,flow:0,direction:1}
+  const view:View={rotation:new THREE.Quaternion(),inverse:new THREE.Quaternion(),u:0,v:0,activity:0,pulse:0,travel:0,flow:0,direction:1,palette:makePalette(palettes[0])}
   let active=false,initialCursor=false,kick=0,u=0,v=0,tiltX=0,tiltY=0,tiltZ=0,depth=1.15,pressed=false,dragId=-1
+  let tapX=0,tapY=0,tapAt=0,tapMoved=false,paletteIndex=0
+  const colourButton=shell.querySelector<HTMLButtonElement>('[data-hero-colour]')
+  const nextPalette=()=>{
+    paletteIndex=(paletteIndex+1)%palettes.length;const target=palettes[paletteIndex];shell.dataset.colourway=target.name
+    shell.style.setProperty('--hero-accent','rgb('+toRgb(target.core)+')')
+    colourButton?.setAttribute('aria-label','Change colourway. Current: '+target.name)
+    if(reduced.matches){view.palette=makePalette(target);render()}
+    else view.pulse=Math.max(view.pulse,.72)
+  }
+  colourButton?.addEventListener('click',nextPalette);shell.dataset.colourway=palettes[0].name
   const cameraZ=()=>8.0+(art.clientWidth/art.clientHeight<.8?.55:0)-(reduced.matches?0:scroll*.42)
   // Find the first surface under the pointer, and keep the virtual collider in
   // that depth plane. Camera tilt is inverted before feeding it to the solver.
@@ -214,15 +243,30 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
     target.set(u*halfH*aspect,v*halfH,depth-.37*kick).applyQuaternion(view.inverse)
   }
   const pointer=(event:PointerEvent)=>{
-    if(reduced.matches||scroll>.13)return
+    if(scroll>.13||!event.isPrimary)return
+    if(event.type==='pointerdown'&&event.button===0&&!(event.target instanceof Element&&event.target.closest('a,button'))){
+      pressed=true;dragId=event.pointerId;tapX=event.clientX;tapY=event.clientY;tapAt=performance.now();tapMoved=false
+      if(!reduced.matches){kick=1;view.pulse=1}
+      try{stage.setPointerCapture(event.pointerId)}catch{}
+    }
+    if(event.pointerId===dragId&&Math.hypot(event.clientX-tapX,event.clientY-tapY)>12)tapMoved=true
+    if(reduced.matches)return
     const r=art.getBoundingClientRect();u=(event.clientX-r.left)/r.width*2-1;v=1-(event.clientY-r.top)/r.height*2
     if(Math.abs(u)>1.05||Math.abs(v)>1.05){reset();return}
     if(!active){aim(1);cursor.copy(target);previous.copy(target);initialCursor=true}
     active=true
-    if(event.type==='pointerdown'&&!(event.target instanceof Element&&event.target.closest('a,button'))){pressed=true;dragId=event.pointerId;kick=1;view.pulse=1;try{stage.setPointerCapture(event.pointerId)}catch{}}
   }
-  const up=(event:PointerEvent)=>{if(event.pointerId===dragId){pressed=false;dragId=-1;try{stage.releasePointerCapture(event.pointerId)}catch{};if(event.pointerType!=='mouse')reset()}}
-  const reset=()=>{active=false;pressed=false;initialCursor=false;cursorVelocity.set(0,0,0);kick=0;u=0;v=0}
+  const up=(event:PointerEvent)=>{
+    if(event.pointerId!==dragId)return
+    const tapped=pressed&&!tapMoved&&Math.hypot(event.clientX-tapX,event.clientY-tapY)<=12&&performance.now()-tapAt<750&&scroll<=.13
+    pressed=false;dragId=-1;try{stage.releasePointerCapture(event.pointerId)}catch{}
+    if(event.pointerType!=='mouse')reset()
+    if(tapped)nextPalette()
+  }
+  const reset=()=>{
+    if(dragId!==-1){try{stage.releasePointerCapture(dragId)}catch{};dragId=-1}
+    active=false;pressed=false;tapMoved=true;initialCursor=false;cursorVelocity.set(0,0,0);kick=0;u=0;v=0
+  }
   const onScroll=()=>{
     const next=reduced.matches?0:clamp(-shell.getBoundingClientRect().top/Math.max(1,shell.offsetHeight-stage.offsetHeight),0,1)
     const delta=next-scroll
@@ -244,6 +288,7 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
     const step=1/90
     while(accum>=step){
       const ease=1-Math.exp(-step*5.7)
+      approachPalette(view.palette,palettes[paletteIndex],1-Math.exp(-step*4.5))
       tiltX+=(v*.105-tiltX)*ease;tiltY+=(u*.155-tiltY)*ease;tiltZ+=(u*.028-tiltZ)*ease
       view.rotation.setFromEuler(angles.set(tiltX,tiltY,tiltZ,'YXZ'));view.inverse.copy(view.rotation).invert()
       view.u+=((active?u:0)-view.u)*ease;view.v+=((active?v:0)-view.v)*ease
@@ -276,7 +321,7 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
   window.addEventListener('scroll',onScroll,{passive:true});document.addEventListener('visibilitychange',toggle);reduced.addEventListener('change',toggle)
   onScroll();resize();toggle()
   return ()=>{
-    disposed=true;audio.dispose();if(frame)cancelAnimationFrame(frame);ro.disconnect();observer.disconnect()
+    disposed=true;colourButton?.removeEventListener('click',nextPalette);audio.dispose();if(frame)cancelAnimationFrame(frame);ro.disconnect();observer.disconnect()
     stage.removeEventListener('pointermove',pointer);stage.removeEventListener('pointerdown',pointer);stage.removeEventListener('pointerup',up);stage.removeEventListener('pointerleave',reset);stage.removeEventListener('pointercancel',reset)
     window.removeEventListener('scroll',onScroll);document.removeEventListener('visibilitychange',toggle);reduced.removeEventListener('change',toggle)
   }
@@ -295,13 +340,13 @@ function atmosphere(art:HTMLElement,pieces:Piece[]){
   })
   // Dust from farther down the passage becomes visible only as the foreground opens.
   for(let i=0;i<188;i++)dust.push({x:(random()-.5)*2.2,y:(random()-.5)*2.2,z:-9.3+random()*6.2,exit:true,r:.48+random()*1.14,phase:random()*TAU,drift:.12+random()*.20,a:.26+random()*.53,layer:0,wx:0,wy:0})
-  const makeSprite=(soft:boolean)=>{
+  const makeSprite=(soft:boolean,tint:RGB=[1,1,1])=>{
     const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d')!
     const grd=g.createRadialGradient(32,32,0,32,32,30)
-    grd.addColorStop(0,'rgba(255,255,255,1)');grd.addColorStop(soft?.24:.11,'rgba(255,255,255,.77)');grd.addColorStop(soft?.46:.33,'rgba(255,255,255,.25)');grd.addColorStop(1,'rgba(255,255,255,0)')
+    const rgb=toRgb(tint);grd.addColorStop(0,'rgba('+rgb+',1)');grd.addColorStop(soft?.24:.11,'rgba('+rgb+',.77)');grd.addColorStop(soft?.46:.33,'rgba('+rgb+',.25)');grd.addColorStop(1,'rgba('+rgb+',0)')
     g.fillStyle=grd;g.fillRect(0,0,64,64);return c
   }
-  const pin=makeSprite(false),bokeh=makeSprite(true)
+  let pin=makeSprite(false),bokeh=makeSprite(true),spriteKey='255,255,255'
   let w=1,h=1,dpr=1,last=0
   function size(){w=Math.max(1,art.clientWidth);h=Math.max(1,art.clientHeight);dpr=Math.min(devicePixelRatio||1,1.75);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
   function draw(time:number,camZ:number,view:View){
@@ -309,14 +354,16 @@ function atmosphere(art:HTMLElement,pieces:Piece[]){
     const dt=clamp(time-last,0,.12);last=time
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h)
     const f=h/(2*Math.tan(39*Math.PI/360)),core=pieces[0],c=flightPosition(core,view,corePoint)
-    const cd=camZ-c.z,flight=view.travel,field=1-ramp(.42,.86,flight)
+    const cd=camZ-c.z,flight=view.travel,field=1-ramp(.42,.86,flight),palette=view.palette
+    const dustAmount=palette.amount*(1-ramp(.42,.95,flight)),dustTint=palette.dust.map(v=>1+(v-1)*dustAmount) as RGB,coreTint=palette.core.map(v=>1+(v-1)*palette.amount) as RGB,tintKey=toRgb(dustTint),coreRgb=toRgb(coreTint)
+    if(tintKey!==spriteKey){pin=makeSprite(false,dustTint);bokeh=makeSprite(true,dustTint);spriteKey=tintKey}
     ctx.globalCompositeOperation='screen'
     if(cd>core.radius+.06&&field>.005){
       const x0=w*.5+c.x*f/cd,y0=h*.5-c.y*f/cd,r0=core.radius*f/cd
       if(x0>-r0*2.4&&x0<w+r0*2.4&&y0>-r0*2.4&&y0<h+r0*2.4){
         ctx.globalAlpha=field
         const bloom=ctx.createRadialGradient(x0,y0,r0*.30,x0,y0,r0*(2.4+view.pulse*.3))
-        bloom.addColorStop(0,'rgba(255,255,255,'+(.13+view.pulse*.065)+')');bloom.addColorStop(.29,'rgba(255,255,255,.069)');bloom.addColorStop(.61,'rgba(214,214,214,.013)');bloom.addColorStop(1,'rgba(180,180,180,0)')
+        bloom.addColorStop(0,'rgba('+coreRgb+','+(.13+view.pulse*.065)+')');bloom.addColorStop(.29,'rgba('+coreRgb+',.069)');bloom.addColorStop(.61,'rgba('+coreRgb+',.013)');bloom.addColorStop(1,'rgba('+coreRgb+',0)')
         ctx.fillStyle=bloom;ctx.fillRect(0,0,w,h);ctx.globalAlpha=1
       }
     }
@@ -358,11 +405,11 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   renderer.outputColorSpace=THREE.SRGBColorSpace;art.append(renderer.domElement)
   const pieces=createPieces(),count=pieces.length,scene=new THREE.Scene(),camera=new THREE.Camera()
   const dust=atmosphere(art,pieces)
-  const uniforms={uSphere:{value:pieces.map(()=>new THREE.Vector4())},uTexRot:{value:pieces.map(()=>new THREE.Vector4())},uPulse:{value:0},uMat:{value:pieces.map(p=>new THREE.Vector2(p.finish==='chrome'?1:0,p.rgb[0]))},uCameraZ:{value:8},uAspect:{value:1},uResolution:{value:new THREE.Vector2(1,1)},uQuality:{value:1}}
+  const uniforms={uSphere:{value:pieces.map(()=>new THREE.Vector4())},uTexRot:{value:pieces.map(()=>new THREE.Vector4())},uPulse:{value:0},uColourAmount:{value:0},uShadow:{value:new THREE.Vector3(1,1,1)},uLight:{value:new THREE.Vector3(1,1,1)},uCore:{value:new THREE.Vector3(1,1,1)},uMat:{value:pieces.map(p=>new THREE.Vector2(p.finish==='chrome'?1:0,p.rgb[0]))},uCameraZ:{value:8},uAspect:{value:1},uResolution:{value:new THREE.Vector2(1,1)},uQuality:{value:1}}
   const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}'
   const fragmentShader=[
     '#define N '+count,
-    'varying vec2 vUv;uniform vec4 uSphere[N],uTexRot[N];uniform vec2 uMat[N];uniform float uCameraZ,uAspect,uQuality,uPulse;uniform vec2 uResolution;',
+    'varying vec2 vUv;uniform vec4 uSphere[N],uTexRot[N];uniform vec2 uMat[N];uniform float uCameraZ,uAspect,uQuality,uPulse,uColourAmount;uniform vec3 uShadow,uLight,uCore;uniform vec2 uResolution;',
     'struct Hit{float t;int i;vec3 p;vec3 n;};',
     'Hit intersectField(vec3 o,vec3 d){float best=100.;int id=-1;for(int j=0;j<N;j++){vec4 s=uSphere[j];if(s.z+s.w>uCameraZ-.035)continue;vec3 oc=o-s.xyz;float b=dot(d,oc),c=dot(oc,oc)-s.w*s.w,disc=b*b-c;if(disc<0.)continue;float t=-b-sqrt(disc);if(t>.001&&t<best){id=j;best=t;}}vec3 p=o+d*best;vec3 n=id<0?vec3(0.):normalize(p-uSphere[max(id,0)].xyz);return Hit(best,id,p,n);}',
     'float grain(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}',
@@ -380,11 +427,12 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     'return max(.001,lit*(.98+.04*broad+.016*(fine-.5)));}',
     'vec3 ray(vec2 uv){return normalize(vec3(uv.x*uAspect*.3541186,uv.y*.3541186,-1.));}',
     'float tone(float l){return pow(clamp(1.-exp(-l*1.13),0.,1.),.60);}',
+    'vec3 chroma(float v,int kind){if(uColourAmount<.001)return vec3(v);if(kind==0)return mix(vec3(v),uCore*(.78+.22*v),uColourAmount);float exposure=smoothstep(.10,.72,v);vec3 shade=uShadow*(.89*pow(v,.62));vec3 lit=uLight*(.30+.70*v);vec3 color=mix(shade,lit,exposure);return mix(vec3(v),color,uColourAmount*smoothstep(.025,.095,v));}',
     'float sampleRay(vec3 o,vec3 d){Hit h=intersectField(o,d);return shading(h,d);}',
     'void main(){vec2 uv=vUv*2.-1.;vec3 origin=vec3(0.,0.,uCameraZ),direction=ray(uv);Hit h=intersectField(origin,direction);float light=shading(h,direction);float contrast=fwidth(tone(light));',
     'if(contrast>.15&&uQuality>.56){vec2 dp=vec2(.62,.62)/uResolution;light=(light+sampleRay(origin,ray(uv+dp))+sampleRay(origin,ray(uv-dp)))/3.;}',
     'float focusZ=uSphere[0].z+uSphere[0].w*.68;float dz=h.p.z-focusZ;float signedBlur=h.i<0?-.35:(h.i==0?0.:clamp(dz*(dz>0.?.28:.18),-1.,1.));',
-    'gl_FragColor=vec4(vec3(tone(light)),.5+.5*signedBlur);}'
+    'gl_FragColor=vec4(chroma(tone(light),h.i),.5+.5*signedBlur);}'
   ].join('\n')
   const material=new THREE.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthWrite:false,depthTest:false})
   const geometry=new THREE.PlaneGeometry(2,2);const quad=new THREE.Mesh(geometry,material);quad.frustumCulled=false;scene.add(quad)
@@ -415,7 +463,7 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     if(lastFrame&&now-lastFrame<250)average=average*.93+(now-lastFrame)*.07
     lastFrame=now
     if(now-lastAdjust>1400){const before=quality;if(average>42)quality=Math.max(.72,quality*.88);else if(average<25)quality=Math.min(goal,quality+.1);if(Math.abs(quality-before)>.02)applySize();lastAdjust=now}
-    uniforms.uCameraZ.value=camZ;uniforms.uPulse.value=view.pulse;for(let i=0;i<pieces.length;i++){const p=pieces[i];flightPosition(p,view,vp);uniforms.uSphere.value[i].set(vp.x,vp.y,vp.z,p.radius);textureRotation.copy(p.rotation).premultiply(view.rotation).invert();uniforms.uTexRot.value[i].set(textureRotation.x,textureRotation.y,textureRotation.z,textureRotation.w)}
+    uniforms.uCameraZ.value=camZ;uniforms.uPulse.value=view.pulse;uniforms.uColourAmount.value=view.palette.amount;uniforms.uShadow.value.set(...view.palette.shadow);uniforms.uLight.value.set(...view.palette.light);uniforms.uCore.value.set(...view.palette.core);for(let i=0;i<pieces.length;i++){const p=pieces[i];flightPosition(p,view,vp);uniforms.uSphere.value[i].set(vp.x,vp.y,vp.z,p.radius);textureRotation.copy(p.rotation).premultiply(view.rotation).invert();uniforms.uTexRot.value[i].set(textureRotation.x,textureRotation.y,textureRotation.z,textureRotation.w)}
     renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,camera);dust.draw(time,camZ,view)
   }
   const stop=createMotion(art,stage,shell,pieces,draw,size)
@@ -446,6 +494,11 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   }
   let w=1,h=1,focal=1,image=ctx.createImageData(1,1),depth=new Float32Array(1),owner=new Int16Array(1),rayX=new Float32Array(1),rayY=new Float32Array(1),rayZ=new Float32Array(1),snapshot=new Uint8ClampedArray(4),coc=new Float32Array(1),integral=new Float64Array(4)
   let lastRender=-1000,lastQuality=0,settled=true,flightMode=false
+  const surfaceLut=new Uint8ClampedArray(256*3),coreLut=new Uint8ClampedArray(256*3)
+  function colourLut(palette:Palette){
+    for(let i=0;i<256;i++){const v=i/255,a=ramp(.10,.72,v),blend=palette.amount*ramp(.025,.095,v),shadow=.89*Math.pow(v,.62),light=.30+.70*v
+      for(let c=0;c<3;c++){const tint=palette.shadow[c]*shadow*(1-a)+palette.light[c]*light*a;surfaceLut[i*3+c]=255*(v+(tint-v)*blend);coreLut[i*3+c]=255*(v+(palette.core[c]*(.78+.22*v)-v)*palette.amount)}}
+  }
   function size(high=settled){
     const cw=art.clientWidth,ch=art.clientHeight;if(!cw||!ch)return
     const ratio=flightMode?Math.min(.73,Math.sqrt(480000/(cw*ch))):high?Math.min(1.2,Math.sqrt(1250000/(cw*ch))):Math.min(.90,Math.sqrt(720000/(cw*ch)))
@@ -520,7 +573,8 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
       const x0=Math.max(0,x-r),x1=Math.min(w,x+r+1),y0=Math.max(0,y-r),y1=Math.min(h,y+r+1)
       return (integral[y1*stride+x1]-integral[y0*stride+x1]-integral[y1*stride+x0]+integral[y0*stride+x0])/Math.max(1,(x1-x0)*(y1-y0))
     }
-    const spillOffset=Math.max(1,Math.round(rmax*.32))
+    const spillOffset=Math.max(1,Math.round(rmax*.32)),coloured=view.palette.amount>.001
+    if(coloured)colourLut(view.palette)
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const k=y*w+x,j=k*4,i=owner[k],signed=coc[k],r=Math.abs(signed)*rmax
       let value=snapshot[j]
@@ -540,7 +594,8 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
         }
         if(weight>0)value+=(spill/weight-value)*Math.min(.32,weight*.09)
       }
-      data[j]=data[j+1]=data[j+2]=value
+      if(coloured){const lut=i===0?coreLut:surfaceLut,q=clamp(Math.round(value),0,255)*3;data[j]=lut[q];data[j+1]=lut[q+1];data[j+2]=lut[q+2]}
+      else data[j]=data[j+1]=data[j+2]=value
     }
     ctx.putImageData(image,0,0);dust.draw(time,camZ,view)
   }
