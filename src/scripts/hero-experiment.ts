@@ -338,29 +338,45 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     'vec3 rotateQ(vec4 q, vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}',
     'vec4 noiseGrad(vec3 p){vec3 i=floor(p),f=fract(p),u=f*f*(3.-2.*f),du=6.*f*(1.-f);float a=grain(i),b=grain(i+vec3(1.,0.,0.)),c=grain(i+vec3(0.,1.,0.)),d=grain(i+vec3(1.,1.,0.)),e=grain(i+vec3(0.,0.,1.)),g=grain(i+vec3(1.,0.,1.)),k=grain(i+vec3(0.,1.,1.)),m=grain(i+vec3(1.,1.,1.));float x0=mix(a,b,u.x),x1=mix(c,d,u.x),x2=mix(e,g,u.x),x3=mix(k,m,u.x);float y0=mix(x0,x1,u.y),y1=mix(x2,x3,u.y);return vec4(mix(y0,y1,u.z),du.x*mix(mix(b-a,d-c,u.y),mix(g-e,m-k,u.y),u.z),du.y*mix(x1-x0,x3-x2,u.z),du.z*(y1-y0));}',
     'float shading(Hit h,vec3 d){if(h.i<0)return .002;vec3 n=h.n;vec3 delta=uSphere[0].xyz-h.p;float dist=length(delta);vec3 lightDir=delta/max(.001,dist);float radius=uSphere[0].w;',
-    'vec4 texQ=uTexRot[h.i];vec3 local=rotateQ(texQ,n);vec3 seed=vec3(float(h.i)*3.17,17.,9.);vec4 detail=noiseGrad(local*44.+seed);float broad=noiseGrad(local*6.3+seed).x;float fine=grain(floor(local*420.+seed));',
-    'if(h.i==0){float limb=pow(max(0.,dot(n,-d)),.55);return 1.64+.78*limb+.82*broad+.47*detail.x+.38*uPulse;}',
-    'vec3 bump=rotateQ(vec4(-texQ.xyz,texQ.w),detail.yzw);vec3 textured=normalize(n+(bump-n*dot(bump,n))*mix(.083,.045,uMat[h.i].x));',
-    'float nd=dot(textured,lightDir),angular=clamp(radius/dist,.10,.94);float diffuse=max(0.,.5*(nd+sqrt(nd*nd+angular*angular))-.055);',
-    'float gap=max(0.,dist-radius),falloff=(4.4+.64*uPulse)/(1.+gap*gap*1.35);float visibility=1.,ao=1.;',
-    'for(int j=1;j<N;j++){if(j==h.i)continue;vec4 s=uSphere[j];vec3 v=s.xyz-h.p;float t=dot(v,lightDir),dl=length(v);if(dl<s.w+.56){float dir=max(0.,dot(n,v/max(dl,.001)));float near=max(0.,dl-s.w);ao*=1.-.38*dir*exp(-near*near*12.);}if(t>.06&&t<dist-radius*.70){float side=length(v-lightDir*t);float pen=.18+radius*t/dist*.70;float block=1.-smoothstep(s.w-pen,s.w+pen,side);visibility*=1.-.62*block;}}',
-    'vec3 halfDir=normalize(lightDir-d);float spec=pow(max(0.,dot(textured,halfDir)),mix(8.,24.,uMat[h.i].x))*falloff*mix(.040,.19,uMat[h.i].x);',
-    'float ambient=.005+.018*max(0.,n.y*.45+n.z*.55);float base=uMat[h.i].y;float lit=(base*base*(ambient+diffuse*falloff*visibility)+spec*visibility)*max(.30,ao);',
-    'return max(.001,lit*(.89+.23*broad+.12*(detail.x-.5)+.115*(fine-.5)));}',
+    'vec4 texQ=uTexRot[h.i];vec3 local=rotateQ(texQ,n);vec3 seed=vec3(float(h.i)*3.17,17.,9.);float broad=noiseGrad(local*5.+seed).x;float fine=grain(floor(local*550.+seed));',
+    'if(h.i==0){float limb=pow(max(0.,dot(n,-d)),.65);return 2.35+.52*limb+.09*broad+.30*uPulse;}',
+    'vec3 textured=n;',
+    'float nd=dot(textured,lightDir),angular=clamp(radius/dist*1.16,.13,.98);float diffuse=max(0.,.5*(nd+sqrt(nd*nd+angular*angular))-.027);',
+    'float gap=max(0.,dist-radius),falloff=(4.8+.58*uPulse)/(1.+gap*gap*.97);float visibility=1.,ao=1.;',
+    'for(int j=1;j<N;j++){if(j==h.i)continue;vec4 s=uSphere[j];vec3 v=s.xyz-h.p;float t=dot(v,lightDir),dl=length(v);if(dl<s.w+.56){float dir=max(0.,dot(n,v/max(dl,.001)));float near=max(0.,dl-s.w);ao*=1.-.28*dir*exp(-near*near*8.);}if(t>.06&&t<dist-radius*.70){float side=length(v-lightDir*t);float pen=.25+radius*t/dist*.90;float block=1.-smoothstep(s.w-pen,s.w+pen,side);visibility*=1.-.49*block;}}',
+    'vec3 halfDir=normalize(lightDir-d);float spec=pow(max(0.,dot(textured,halfDir)),mix(4.,8.,uMat[h.i].x))*falloff*mix(.022,.050,uMat[h.i].x);',
+    'float ambient=.018+.031*max(0.,n.y*.45+n.z*.55);float base=uMat[h.i].y;float lit=(base*base*(ambient+diffuse*falloff*visibility)+spec*visibility)*max(.30,ao);',
+    'return max(.001,lit*(.98+.04*broad+.016*(fine-.5)));}',
     'vec3 ray(vec2 uv){return normalize(vec3(uv.x*uAspect*.3541186,uv.y*.3541186,-1.));}',
     'float tone(float l){return sqrt(clamp(1.-exp(-l*1.13),0.,1.));}',
     'float sampleRay(vec3 o,vec3 d){Hit h=intersectField(o,d);return shading(h,d);}',
     'void main(){vec2 uv=vUv*2.-1.;vec3 origin=vec3(0.,0.,uCameraZ),direction=ray(uv);Hit h=intersectField(origin,direction);float light=shading(h,direction);float contrast=fwidth(tone(light));',
     'if(contrast>.15&&uQuality>.56){vec2 dp=vec2(.62,.62)/uResolution;light=(light+sampleRay(origin,ray(uv+dp))+sampleRay(origin,ray(uv-dp)))/3.;}',
-    'if(h.i>0&&uQuality>.65){float defocus=abs(h.p.z-.5);if(defocus>1.8){vec3 point=origin+direction*((uCameraZ-.5)/-direction.z);vec2 jitter=(fract(gl_FragCoord.xy*.5)*2.-1.+vec2(.2,-.2))*.07;vec3 shifted=origin+vec3(jitter,0.);light=mix(light,sampleRay(shifted,normalize(point-shifted)),min(.35,(defocus-1.8)*.15));}}',
-    'gl_FragColor=vec4(vec3(tone(light)),1.);}'
+    'float focusZ=uSphere[0].z+uSphere[0].w*.68;float dz=h.p.z-focusZ;float signedBlur=h.i<0?-.35:(h.i==0?0.:clamp(dz*(dz>0.?.28:.18),-1.,1.));',
+    'gl_FragColor=vec4(vec3(tone(light)),.5+.5*signedBlur);}'
   ].join('\n')
   const material=new THREE.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthWrite:false,depthTest:false})
   const geometry=new THREE.PlaneGeometry(2,2);const quad=new THREE.Mesh(geometry,material);quad.frustumCulled=false;scene.add(quad)
+  // Separate optical pass: the luminance texture carries signed distance from
+  // the focal plane in alpha. The centre remains sharp while both near and far
+  // objects acquire a smooth, continuous circle of confusion.
+  const target=new THREE.WebGLRenderTarget(1,1,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false})
+  const postScene=new THREE.Scene()
+  const postUniforms={uImage:{value:target.texture},uSize:{value:new THREE.Vector2(1,1)}}
+  const postMaterial=new THREE.ShaderMaterial({uniforms:postUniforms,vertexShader,depthWrite:false,depthTest:false,fragmentShader:[
+    'varying vec2 vUv;uniform sampler2D uImage;uniform vec2 uSize;',
+    'void main(){vec4 center=texture2D(uImage,vUv);float signedBlur=center.a*2.-1.,blur=abs(signedBlur);vec2 px=1./uSize;float radius=18.*uSize.y/900.;',
+    'vec3 color=center.rgb;float weights=1.;if(blur>.025){',
+    'for(int i=0;i<16;i++){float a=float(i)*2.39996323;float rr=sqrt((float(i)+.5)/16.);vec2 offset=vec2(cos(a),sin(a))*rr*radius*blur*px;vec4 tap=texture2D(uImage,vUv+offset);float w=exp(-rr*rr*1.5);color+=tap.rgb*w;weights+=w;}}color/=weights;',
+    // A nearby foreground shape spills a little into the focal plane at its edge.
+    'vec3 spill=vec3(0.);float sw=0.;for(int j=0;j<8;j++){float a=float(j)*.78539816;vec2 dir=vec2(cos(a),sin(a));vec4 q=texture2D(uImage,vUv+dir*px*radius*.32);float nearBlur=q.a*2.-1.;float w=smoothstep(.34,.64,nearBlur)*smoothstep(.07,.38,nearBlur-signedBlur);spill+=q.rgb*w;sw+=w;}if(sw>.001)color=mix(color,spill/sw,min(.34,sw*.055));',
+    'gl_FragColor=vec4(color,1.);}'
+  ].join('\n')})
+  const screen=new THREE.Mesh(geometry,postMaterial);screen.frustumCulled=false;postScene.add(screen)
   renderer.debug.onShaderError=()=>{throw new Error('Luminous field shader compilation failed')}
   const vp=vec(),textureRotation=new THREE.Quaternion()
   let quality=1.0,lastFrame=0,average=17,lastAdjust=0,goal=1.0,cssW=1,cssH=1
-  function applySize(){renderer.setPixelRatio(quality);renderer.setSize(cssW,cssH,false);uniforms.uAspect.value=cssW/cssH;uniforms.uResolution.value.set(renderer.domElement.width,renderer.domElement.height);uniforms.uQuality.value=quality>=1.05?1:quality>=.82?.66:.35}
+  function applySize(){renderer.setPixelRatio(quality);renderer.setSize(cssW,cssH,false);uniforms.uAspect.value=cssW/cssH;uniforms.uResolution.value.set(renderer.domElement.width,renderer.domElement.height);uniforms.uQuality.value=quality>=1.05?1:quality>=.82?.66:.35;target.setSize(renderer.domElement.width,renderer.domElement.height);postUniforms.uSize.value.set(renderer.domElement.width,renderer.domElement.height)}
   const size=()=>{cssW=Math.max(1,art.clientWidth);cssH=Math.max(1,art.clientHeight);goal=Math.min(Math.max(1.35,devicePixelRatio),1.75,Math.sqrt(2250000/(cssW*cssH)));quality=Math.min(goal,Math.max(1.0,Math.min(1.35,devicePixelRatio)));applySize();dust.size()}
   const draw=(progress:number,time:number,camZ:number,view:View)=>{
     const now=performance.now()
@@ -368,13 +384,13 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     lastFrame=now
     if(now-lastAdjust>1400){const before=quality;if(average>42)quality=Math.max(.72,quality*.88);else if(average<25)quality=Math.min(goal,quality+.1);if(Math.abs(quality-before)>.02)applySize();lastAdjust=now}
     uniforms.uCameraZ.value=camZ;uniforms.uPulse.value=view.pulse;for(let i=0;i<pieces.length;i++){const p=pieces[i];vp.copy(p.position).applyQuaternion(view.rotation);uniforms.uSphere.value[i].set(vp.x,vp.y,vp.z,p.radius);textureRotation.copy(p.rotation).premultiply(view.rotation).invert();uniforms.uTexRot.value[i].set(textureRotation.x,textureRotation.y,textureRotation.z,textureRotation.w)}
-    renderer.render(scene,camera);dust.draw(time,camZ,view)
+    renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,camera);dust.draw(time,camZ,view)
   }
   const stop=createMotion(art,stage,shell,pieces,draw,size)
   art.dataset.ready='';art.dataset.engine='webgl'
   const lost=()=>{stop();art.removeAttribute('data-ready')}
   renderer.domElement.addEventListener('webglcontextlost',lost)
-  return ()=>{stop();dust.dispose();geometry.dispose();material.dispose();renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.dispose();renderer.domElement.remove();art.removeAttribute('data-ready');art.removeAttribute('data-engine')}
+  return ()=>{stop();dust.dispose();geometry.dispose();material.dispose();postMaterial.dispose();target.dispose();renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.dispose();renderer.domElement.remove();art.removeAttribute('data-ready');art.removeAttribute('data-engine')}
 }
 
 /** Software implementation of the same lighting model. Rasterise nearest
@@ -396,13 +412,13 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     if(gradient){const gx0=(b-a)+(d-c-b+a)*uy,gx1=(g-e)+(m-k-g+e)*uy;gradX=6*fx*(1-fx)*(gx0+(gx1-gx0)*uz);gradY=6*fy*(1-fy)*(h1-h0+(h3-h2-h1+h0)*uz);gradZ=6*fz*(1-fz)*(j1-j0)}
     return j0+(j1-j0)*uz
   }
-  let w=1,h=1,focal=1,image=ctx.createImageData(1,1),depth=new Float32Array(1),owner=new Int16Array(1),rayX=new Float32Array(1),rayY=new Float32Array(1),rayZ=new Float32Array(1),snapshot=new Uint8ClampedArray(4)
+  let w=1,h=1,focal=1,image=ctx.createImageData(1,1),depth=new Float32Array(1),owner=new Int16Array(1),rayX=new Float32Array(1),rayY=new Float32Array(1),rayZ=new Float32Array(1),snapshot=new Uint8ClampedArray(4),coc=new Float32Array(1),integral=new Float64Array(4)
   let lastRender=-1000,lastQuality=0,settled=true
   function size(high=settled){
     const cw=art.clientWidth,ch=art.clientHeight;if(!cw||!ch)return
     const ratio=high?Math.min(1.2,Math.sqrt(1250000/(cw*ch))):Math.min(.90,Math.sqrt(720000/(cw*ch)))
     w=Math.max(1,Math.round(cw*ratio));h=Math.max(1,Math.round(ch*ratio));focal=h/(2*Math.tan(39*Math.PI/360))
-    canvas.width=w;canvas.height=h;image=ctx.createImageData(w,h);depth=new Float32Array(w*h);owner=new Int16Array(w*h);rayX=new Float32Array(w*h);rayY=new Float32Array(w*h);rayZ=new Float32Array(w*h);snapshot=new Uint8ClampedArray(w*h*4)
+    canvas.width=w;canvas.height=h;image=ctx.createImageData(w,h);depth=new Float32Array(w*h);owner=new Int16Array(w*h);rayX=new Float32Array(w*h);rayY=new Float32Array(w*h);rayZ=new Float32Array(w*h);snapshot=new Uint8ClampedArray(w*h*4);coc=new Float32Array(w*h);integral=new Float64Array((w+1)*(h+1))
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,px=(x+.5-w*.5)/focal,py=(h*.5-y-.5)/focal,len=Math.hypot(px,py,1);rayX[i]=px/len;rayY[i]=py/len;rayZ[i]=-1/len}
     dust.size();lastRender=-1000
   }
@@ -410,25 +426,22 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const smooth=(a:number,b:number,x:number)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
   function shade(i:number,px:number,py:number,pz:number,nx:number,ny:number,nz:number,dx:number,dy:number,dz:number){
     const mat=texMatrices[i],tx=mat[0]*nx+mat[1]*ny+mat[2]*nz,ty=mat[3]*nx+mat[4]*ny+mat[5]*nz,tz=mat[6]*nx+mat[7]*ny+mat[8]*nz,offset=i*3.17
-    const broad=noise(tx*6.3+offset,ty*6.3+17,tz*6.3+9)
-    const detail=noise(tx*44+offset,ty*44+17,tz*44+9,true)
-    if(i===0){const limb=Math.pow(Math.max(0,-(nx*dx+ny*dy+nz*dz)),.55);return 1.64+.78*limb+.82*broad+.47*detail+.38*pulse}
-    const bx=mat[0]*gradX+mat[3]*gradY+mat[6]*gradZ,by=mat[1]*gradX+mat[4]*gradY+mat[7]*gradZ,bz=mat[2]*gradX+mat[5]*gradY+mat[8]*gradZ
-    const proj=nx*bx+ny*by+nz*bz,bump=satin[i]?.045:.083,nnx=nx+(bx-nx*proj)*bump,nny=ny+(by-ny*proj)*bump,nnz=nz+(bz-nz*proj)*bump,ni=1/Math.sqrt(nnx*nnx+nny*nny+nnz*nnz)
+    const broad=noise(tx*5+offset,ty*5+17,tz*5+9)
+    if(i===0){const limb=Math.pow(Math.max(0,-(nx*dx+ny*dy+nz*dz)),.65);return 2.35+.52*limb+.09*broad+.30*pulse}
     const lx=cx[0]-px,ly=cy[0]-py,lz=cz[0]-pz,dist=Math.sqrt(lx*lx+ly*ly+lz*lz),inv=1/Math.max(.001,dist),ux=lx*inv,uy=ly*inv,uz=lz*inv
-    const nd=(nnx*ux+nny*uy+nnz*uz)*ni,angular=clamp(radius[0]*inv,.10,.94),diffuse=Math.max(0,.5*(nd+Math.sqrt(nd*nd+angular*angular))-.055)
-    const gap=Math.max(0,dist-radius[0]),falloff=(4.4+.64*pulse)/(1+gap*gap*1.35)
+    const nd=nx*ux+ny*uy+nz*uz,angular=clamp(radius[0]*inv*1.16,.13,.98),diffuse=Math.max(0,.5*(nd+Math.sqrt(nd*nd+angular*angular))-.027)
+    const gap=Math.max(0,dist-radius[0]),falloff=(4.8+.58*pulse)/(1+gap*gap*.97)
     let visibility=1,ao=1
     for(const j of neighbours[i]){
       const vx=cx[j]-px,vy=cy[j]-py,vz=cz[j]-pz,d2=vx*vx+vy*vy+vz*vz,t=vx*ux+vy*uy+vz*uz,reach=radius[j]+.56
-      if(d2<reach*reach){const dl=Math.sqrt(d2),dir=Math.max(0,(nx*vx+ny*vy+nz*vz)/Math.max(.001,dl)),near=Math.max(0,dl-radius[j]);ao*=1-.38*dir*Math.exp(-near*near*12)}
-      if(t>.06&&t<dist-radius[0]*.70){const side=Math.sqrt(Math.max(0,d2-t*t)),pen=.18+radius[0]*t*inv*.70;const block=1-smooth(radius[j]-pen,radius[j]+pen,side);visibility*=1-.62*block}
+      if(d2<reach*reach){const dl=Math.sqrt(d2),dir=Math.max(0,(nx*vx+ny*vy+nz*vz)/Math.max(.001,dl)),near=Math.max(0,dl-radius[j]);ao*=1-.28*dir*Math.exp(-near*near*8)}
+      if(t>.06&&t<dist-radius[0]*.70){const side=Math.sqrt(Math.max(0,d2-t*t)),pen=.25+radius[0]*t*inv*.90;const block=1-smooth(radius[j]-pen,radius[j]+pen,side);visibility*=1-.49*block}
     }
     const hx=ux-dx,hy=uy-dy,hz=uz-dz,hinv=1/Math.max(.0001,Math.sqrt(hx*hx+hy*hy+hz*hz))
-    const spec=Math.pow(Math.max(0,(nnx*hx+nny*hy+nnz*hz)*hinv*ni),satin[i]?24:8)*falloff*(satin[i]?.19:.040)
-    const ambient=.005+.018*Math.max(0,ny*.45+nz*.55),lit=(base[i]*(ambient+diffuse*falloff*visibility)+spec*visibility)*Math.max(.3,ao)
-    let seed=Math.imul(Math.floor(tx*420),73856093)^Math.imul(Math.floor(ty*420),19349663)^Math.imul(Math.floor(tz*420),83492791);seed=Math.imul(seed^(seed>>>15),2246822519)
-    return Math.max(.001,lit*(.89+.23*broad+.12*(detail-.5)+.115*((seed>>>17&255)/255-.5)))
+    const spec=Math.pow(Math.max(0,(nx*hx+ny*hy+nz*hz)*hinv),satin[i]?8:4)*falloff*(satin[i]?.050:.022)
+    const ambient=.018+.031*Math.max(0,ny*.45+nz*.55),lit=(base[i]*(ambient+diffuse*falloff*visibility)+spec*visibility)*Math.max(.3,ao)
+    let seed=Math.imul(Math.floor(tx*550),73856093)^Math.imul(Math.floor(ty*550),19349663)^Math.imul(Math.floor(tz*550),83492791);seed=Math.imul(seed^(seed>>>15),2246822519)
+    return Math.max(.001,lit*(.98+.04*broad+.016*((seed>>>17&255)/255-.5)))
   }
   function draw(progress:number,time:number,camZ:number,view:View){
     const start=performance.now(),moving=view.activity>.07||pieces.some(p=>p.velocity.lengthSq()>.27);pulse=view.pulse
@@ -453,22 +466,46 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     }
     for(let k=0;k<owner.length;k++){
       const i=owner[k],j=k*4
-      if(i<0){data[j]=data[j+1]=data[j+2]=12;data[j+3]=255;continue}
+      if(i<0){coc[k]=-.35;data[j]=data[j+1]=data[j+2]=12;data[j+3]=255;continue}
       const d=depth[k],dx=rayX[k],dy=rayY[k],dz=rayZ[k],px=dx*d,py=dy*d,pz=camZ+dz*d,inv=1/radius[i]
       const nx=(px-cx[i])*inv,ny=(py-cy[i])*inv,nz=(pz-cz[i])*inv
+      const dzFocus=pz-(cz[0]+radius[0]*.68);coc[k]=i===0?0:clamp(dzFocus*(dzFocus>0?.28:.18),-1,1)
       const v=tone(shade(i,px,py,pz,nx,ny,nz,dx,dy,dz))
       data[j]=data[j+1]=data[j+2]=v;data[j+3]=255
     }
-    // Display-space silhouette antialias and a subtle foreground depth falloff.
+    // Depth-dependent display-space bokeh. Three weighted, integral-image
+    // kernels approximate a smooth Gaussian without expensive repeated raycasts.
     snapshot.set(data)
-    for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
-      const k=y*w+x,i=owner[k],j=k*4,edge=owner[k-1]!==i||owner[k+1]!==i||owner[k-w]!==i||owner[k+w]!==i
-      const defocus=i>0?Math.abs(cz[i]+radius[i]-.5):0
-      if(!edge&&defocus<2.0)continue
-      const mix=edge?.20:Math.min(.23,(defocus-2.0)*.085)
-      const offset=defocus>2.7?2:1
-      const v=snapshot[j]*(1-mix)+(snapshot[(k-offset)*4]+snapshot[(k+offset)*4]+snapshot[(k-w*offset)*4]+snapshot[(k+w*offset)*4])*.25*mix
-      data[j]=data[j+1]=data[j+2]=v
+    const stride=w+1,rmax=18*h/900
+    for(let y=0;y<h;y++){
+      let sum=0;const prev=y*stride,at=(y+1)*stride
+      for(let x=0;x<w;x++){sum+=snapshot[(y*w+x)*4];integral[at+x+1]=integral[prev+x+1]+sum}
+    }
+    function box(x:number,y:number,r:number){
+      const x0=Math.max(0,x-r),x1=Math.min(w,x+r+1),y0=Math.max(0,y-r),y1=Math.min(h,y+r+1)
+      return (integral[y1*stride+x1]-integral[y0*stride+x1]-integral[y1*stride+x0]+integral[y0*stride+x0])/Math.max(1,(x1-x0)*(y1-y0))
+    }
+    const spillOffset=Math.max(1,Math.round(rmax*.32))
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const k=y*w+x,j=k*4,i=owner[k],signed=coc[k],r=Math.abs(signed)*rmax
+      let value=snapshot[j]
+      if(r>.75){
+        const r1=Math.max(1,Math.round(r*.42)),r2=Math.max(1,Math.round(r*.83)),r3=Math.max(1,Math.round(r*1.2))
+        const blurred=box(x,y,r1)*.48+box(x,y,r2)*.37+box(x,y,r3)*.15
+        value+=(blurred-value)*Math.min(1,r)
+      }else if(x>0&&x<w-1&&y>0&&y<h-1&&(owner[k-1]!==i||owner[k+1]!==i||owner[k-w]!==i||owner[k+w]!==i)){
+        value=value*.83+(snapshot[(k-1)*4]+snapshot[(k+1)*4]+snapshot[(k-w)*4]+snapshot[(k+w)*4])*.0425
+      }
+      if(signed<.49&&x>=spillOffset&&x<w-spillOffset&&y>=spillOffset&&y<h-spillOffset){
+        const p0=k-spillOffset,p1=k+spillOffset,p2=k-w*spillOffset,p3=k+w*spillOffset
+        let weight=0,spill=0
+        for(let d=0;d<4;d++){
+          const p=d===0?p0:d===1?p1:d===2?p2:p3,foreground=coc[p]
+          if(foreground>.34&&foreground-signed>.08){const v=smooth(.34,.64,foreground)*smooth(.08,.38,foreground-signed);weight+=v;spill+=snapshot[p*4]*v}
+        }
+        if(weight>0)value+=(spill/weight-value)*Math.min(.32,weight*.09)
+      }
+      data[j]=data[j+1]=data[j+2]=value
     }
     ctx.putImageData(image,0,0);dust.draw(time,camZ,view)
   }
