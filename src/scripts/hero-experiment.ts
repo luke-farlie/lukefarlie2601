@@ -424,15 +424,17 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     'for(int j=1;j<N;j++){if(j==h.i)continue;vec4 s=uSphere[j];vec3 v=s.xyz-h.p;float t=dot(v,lightDir),dl=length(v);if(dl<s.w+.56){float dir=max(0.,dot(n,v/max(dl,.001)));float near=max(0.,dl-s.w);ao*=1.-.28*dir*exp(-near*near*8.);}if(t>.06&&t<dist-radius*.70){float side=length(v-lightDir*t);float pen=.25+radius*t/dist*.90;float block=1.-smoothstep(s.w-pen,s.w+pen,side);visibility*=1.-.54*block;}}',
     'vec3 halfDir=normalize(lightDir-d);float spec=pow(max(0.,dot(textured,halfDir)),mix(4.,8.,uMat[h.i].x))*falloff*mix(.022,.050,uMat[h.i].x);',
     'float ambient=.011+.024*max(0.,n.y*.45+n.z*.55);float base=uMat[h.i].y;float lit=(base*base*(ambient+diffuse*falloff*visibility)+spec*visibility)*max(.30,ao);',
-    'return max(.001,lit*(.98+.04*broad+.016*(fine-.5)));}',
+    'return max(.001,lit*(.98+.04*broad+.008*(fine-.5)));}',
     'vec3 ray(vec2 uv){return normalize(vec3(uv.x*uAspect*.3541186,uv.y*.3541186,-1.));}',
     'float tone(float l){return pow(clamp(1.-exp(-l*1.13),0.,1.),.60);}',
     'vec3 chroma(float v,int kind){if(uColourAmount<.001)return vec3(v);if(kind==0)return mix(vec3(v),uCore*(.78+.22*v),uColourAmount);float exposure=smoothstep(.10,.72,v);vec3 shade=uShadow*(.89*pow(v,.62));vec3 lit=uLight*(.30+.70*v);vec3 color=mix(shade,lit,exposure);return mix(vec3(v),color,uColourAmount*smoothstep(.025,.095,v));}',
-    'float sampleRay(vec3 o,vec3 d){Hit h=intersectField(o,d);return shading(h,d);}',
-    'void main(){vec2 uv=vUv*2.-1.;vec3 origin=vec3(0.,0.,uCameraZ),direction=ray(uv);Hit h=intersectField(origin,direction);float light=shading(h,direction);float contrast=fwidth(tone(light));',
-    'if(contrast>.15&&uQuality>.56){vec2 dp=vec2(.62,.62)/uResolution;light=(light+sampleRay(origin,ray(uv+dp))+sampleRay(origin,ray(uv-dp)))/3.;}',
+    'vec3 sampleRay(vec3 o,vec3 d){Hit h=intersectField(o,d);return chroma(tone(shading(h,d)),h.i);}',
+    'void main(){vec2 uv=vUv*2.-1.;vec3 origin=vec3(0.,0.,uCameraZ),direction=ray(uv);Hit h=intersectField(origin,direction);float light=shading(h,direction);float contrast=fwidth(tone(light));float silhouette=fwidth(float(h.i));vec3 color=chroma(tone(light),h.i);',
+    // Supersample silhouette pixels rather than blurring the entire image.
+    // The rotated four-sample pattern resolves diagonal and curved edges.
+    'if(contrast>.075||silhouette>.5){vec2 px=2./uResolution;color=(sampleRay(origin,ray(uv+px*vec2(-.375,-.125)))+sampleRay(origin,ray(uv+px*vec2(.125,-.375)))+sampleRay(origin,ray(uv+px*vec2(.375,.125)))+sampleRay(origin,ray(uv+px*vec2(-.125,.375))))*.25;}',
     'float focusZ=uSphere[0].z+uSphere[0].w*.68;float dz=h.p.z-focusZ;float signedBlur=h.i<0?-.35:(h.i==0?0.:clamp(dz*(dz>0.?.28:.18),-1.,1.));',
-    'gl_FragColor=vec4(chroma(tone(light),h.i),.5+.5*signedBlur);}'
+    'gl_FragColor=vec4(color,.5+.5*signedBlur);}'
   ].join('\n')
   const material=new THREE.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthWrite:false,depthTest:false})
   const geometry=new THREE.PlaneGeometry(2,2);const quad=new THREE.Mesh(geometry,material);quad.frustumCulled=false;scene.add(quad)
@@ -456,13 +458,13 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const vp=vec(),textureRotation=new THREE.Quaternion()
   let quality=1.0,lastFrame=0,average=17,lastAdjust=0,goal=1.0,cssW=1,cssH=1
   function applySize(){renderer.setPixelRatio(quality);renderer.setSize(cssW,cssH,false);uniforms.uAspect.value=cssW/cssH;uniforms.uResolution.value.set(renderer.domElement.width,renderer.domElement.height);uniforms.uQuality.value=quality>=1.05?1:quality>=.82?.66:.35;target.setSize(renderer.domElement.width,renderer.domElement.height);postUniforms.uSize.value.set(renderer.domElement.width,renderer.domElement.height)}
-  const size=()=>{cssW=Math.max(1,art.clientWidth);cssH=Math.max(1,art.clientHeight);goal=Math.min(Math.max(1.35,devicePixelRatio),1.75,Math.sqrt(2250000/(cssW*cssH)));quality=Math.min(goal,Math.max(1.0,Math.min(1.35,devicePixelRatio)));applySize();dust.size()}
+  const size=()=>{cssW=Math.max(1,art.clientWidth);cssH=Math.max(1,art.clientHeight);goal=Math.min(Math.max(1.5,devicePixelRatio),2,Math.sqrt(3000000/(cssW*cssH)));quality=Math.min(goal,Math.max(1.15,Math.min(1.5,devicePixelRatio)));applySize();dust.size()}
   const draw=(progress:number,time:number,camZ:number,view:View)=>{
     if(view.travel>.865){dust.draw(time,camZ,view);return}
     const now=performance.now()
     if(lastFrame&&now-lastFrame<250)average=average*.93+(now-lastFrame)*.07
     lastFrame=now
-    if(now-lastAdjust>1400){const before=quality;if(average>42)quality=Math.max(.72,quality*.88);else if(average<25)quality=Math.min(goal,quality+.1);if(Math.abs(quality-before)>.02)applySize();lastAdjust=now}
+    if(now-lastAdjust>1400){const before=quality;if(average>48)quality=Math.max(Math.min(goal,.85),quality*.94);else if(average<27)quality=Math.min(goal,quality+.10);if(Math.abs(quality-before)>.02)applySize();lastAdjust=now}
     uniforms.uCameraZ.value=camZ;uniforms.uPulse.value=view.pulse;uniforms.uColourAmount.value=view.palette.amount;uniforms.uShadow.value.set(...view.palette.shadow);uniforms.uLight.value.set(...view.palette.light);uniforms.uCore.value.set(...view.palette.core);for(let i=0;i<pieces.length;i++){const p=pieces[i];flightPosition(p,view,vp);uniforms.uSphere.value[i].set(vp.x,vp.y,vp.z,p.radius);textureRotation.copy(p.rotation).premultiply(view.rotation).invert();uniforms.uTexRot.value[i].set(textureRotation.x,textureRotation.y,textureRotation.z,textureRotation.w)}
     renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,camera);dust.draw(time,camZ,view)
   }
@@ -501,7 +503,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   }
   function size(high=settled){
     const cw=art.clientWidth,ch=art.clientHeight;if(!cw||!ch)return
-    const ratio=flightMode?Math.min(.73,Math.sqrt(480000/(cw*ch))):high?Math.min(1.2,Math.sqrt(1250000/(cw*ch))):Math.min(.90,Math.sqrt(720000/(cw*ch)))
+    const ratio=flightMode?Math.min(.73,Math.sqrt(480000/(cw*ch))):high?Math.min(1.45,Math.sqrt(1650000/(cw*ch))):Math.min(1,Math.sqrt(870000/(cw*ch)))
     w=Math.max(1,Math.round(cw*ratio));h=Math.max(1,Math.round(ch*ratio));focal=h/(2*Math.tan(39*Math.PI/360))
     canvas.width=w;canvas.height=h;image=ctx.createImageData(w,h);depth=new Float32Array(w*h);owner=new Int16Array(w*h);rayX=new Float32Array(w*h);rayY=new Float32Array(w*h);rayZ=new Float32Array(w*h);snapshot=new Uint8ClampedArray(w*h*4);coc=new Float32Array(w*h);integral=new Float64Array((w+1)*(h+1))
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,px=(x+.5-w*.5)/focal,py=(h*.5-y-.5)/focal,len=Math.hypot(px,py,1);rayX[i]=px/len;rayY[i]=py/len;rayZ[i]=-1/len}
@@ -526,7 +528,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     const spec=Math.pow(Math.max(0,(nx*hx+ny*hy+nz*hz)*hinv),satin[i]?8:4)*falloff*(satin[i]?.050:.022)
     const ambient=.011+.024*Math.max(0,ny*.45+nz*.55),lit=(base[i]*(ambient+diffuse*falloff*visibility)+spec*visibility)*Math.max(.3,ao)
     let seed=Math.imul(Math.floor(tx*550),73856093)^Math.imul(Math.floor(ty*550),19349663)^Math.imul(Math.floor(tz*550),83492791);seed=Math.imul(seed^(seed>>>15),2246822519)
-    return Math.max(.001,lit*(.98+.04*broad+.016*((seed>>>17&255)/255-.5)))
+    return Math.max(.001,lit*(.98+.04*broad+.008*((seed>>>17&255)/255-.5)))
   }
   function draw(progress:number,time:number,camZ:number,view:View){
     if(view.travel>.865){dust.draw(time,camZ,view);return}
@@ -583,7 +585,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
         const blurred=box(x,y,r1)*.48+box(x,y,r2)*.37+box(x,y,r3)*.15
         value+=(blurred-value)*Math.min(1,r)
       }else if(x>0&&x<w-1&&y>0&&y<h-1&&(owner[k-1]!==i||owner[k+1]!==i||owner[k-w]!==i||owner[k+w]!==i)){
-        value=value*.83+(snapshot[(k-1)*4]+snapshot[(k+1)*4]+snapshot[(k-w)*4]+snapshot[(k+w)*4])*.0425
+        value=value*.76+(snapshot[(k-1)*4]+snapshot[(k+1)*4]+snapshot[(k-w)*4]+snapshot[(k+w)*4])*.06
       }
       if(signed<.49&&x>=spillOffset&&x<w-spillOffset&&y>=spillOffset&&y<h-spillOffset){
         const p0=k-spillOffset,p1=k+spillOffset,p2=k-w*spillOffset,p3=k+w*spillOffset
