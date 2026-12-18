@@ -1,11 +1,21 @@
 ---
 import Layout from '../layouts/Layout.astro'
+import Card from '../components/Card.astro'
+import HeroExperiment from '../components/HeroExperiment.astro'
 import { getContent } from '../lib/sanity'
-const { settings } = await getContent(Astro.locals.sanity)
+const { settings, work } = await getContent(Astro.locals.sanity)
 ---
 <Layout>
-  <div class="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 text-center">
-    <h1 class="max-w-[16ch] text-display leading-[1.1] text-balance motion-safe:animate-rise">{settings.homeTitle ?? 'Crafting all things digital'}</h1>
-    <a href="/work/" class="link link-hover py-3 motion-safe:animate-rise [animation-delay:120ms]">{settings.homeCta ?? 'View projects'}</a>
-  </div>
+  <HeroExperiment title={settings.homeTitle ?? 'Crafting all things digital'} cta={settings.homeCta ?? 'View projects'} />
+  {work.length > 0 && (
+    <section class="relative bg-base-100 px-6 py-20 sm:px-[4vw] sm:py-28" aria-labelledby="selected-work">
+      <div class="mb-10 flex flex-wrap items-baseline justify-between gap-4">
+        <h2 id="selected-work" class="text-title">Selected work</h2>
+        <a href="/work/" class="link link-hover">All projects ↗</a>
+      </div>
+      <ul class="grid gap-x-8 gap-y-12 md:grid-cols-3">
+        {work.slice(0, 3).map((entry, index) => <Card {entry} base="work" {index} />)}
+      </ul>
+    </section>
+  )}
 </Layout>

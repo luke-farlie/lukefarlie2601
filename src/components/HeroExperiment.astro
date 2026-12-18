@@ -1,0 +1,86 @@
+---
+interface Props { title: string; cta: string }
+const { title, cta } = Astro.props
+---
+<section class="hero-shell" data-hero-experiment aria-labelledby="hero-title">
+  <div class="hero-stage" data-hero-stage>
+    <div class="hero-art" data-hero-art aria-hidden="true">
+      <div class="hero-fallback"><span></span><span></span><span></span></div>
+    </div>
+    <div class="hero-copy">
+      <p class="hero-identity">Luke Farlie <span></span> Digital designer</p>
+      <h1 id="hero-title">{title}</h1>
+      <a class="hero-cta" href="/work/">
+        {cta}
+        <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+    <p class="hero-hint">
+      <span class="hero-hint-dot"></span>
+      <span class="desktop-hint">Move your cursor to explore</span>
+      <span class="touch-hint">Drag to explore</span>
+    </p>
+  </div>
+</section>
+
+<style>
+  .hero-shell { position: relative; height: 137svh; background: #0a0b0c; color: #f5f5f1; }
+  .hero-stage {
+    position: sticky; top: 0; isolation: isolate; height: 100svh; min-height: 540px; overflow: hidden;
+    display: flex; align-items: flex-end;
+    background: radial-gradient(ellipse at 71% 43%, #25282b 0%, #131619 34%, #0a0b0c 71%);
+  }
+  .hero-art { position: absolute; z-index: -1; inset: 0 -5% 0 29%; pointer-events: none; }
+  .hero-art :global(canvas) { width:100%; height:100%; display:block; position:absolute; inset:0; opacity:0; transition:opacity .65s ease; }
+  .hero-art[data-ready] :global(canvas) { opacity:1; }
+  .hero-stage::after {
+    content: ""; z-index: -1; position:absolute; inset:0; pointer-events:none;
+    background: linear-gradient(90deg, #0a0b0c 0%, rgba(10,11,12,.93) 11%, rgba(10,11,12,.38) 33%, transparent 59%);
+  }
+  .hero-copy {
+    padding: 6rem 0 clamp(4rem,8vh,7.5rem) max(4vw,24px);
+    width: min(55vw, 760px);
+    position:relative; z-index:1;
+    transform: translateY(calc(var(--hero-scroll, 0) * -24px));
+    opacity: calc(1 - var(--hero-scroll, 0) * .42);
+  }
+  .hero-identity { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; color:#c8c9c7; font-size:clamp(.75rem,1.1vw,1rem); margin-bottom:1.4rem; }
+  .hero-identity span { width:18px; height:1px; background:#858987; }
+  h1 { font-size:clamp(3.65rem,7.2vw,8.8rem); line-height:.96; font-weight:400; letter-spacing:-.052em; max-width: 12ch; text-wrap:balance; margin:0 0 clamp(2rem,4vh,3rem); }
+  .hero-cta { display:inline-flex; gap:2.5rem; align-items:center; border:1px solid #b0b3ae; border-radius:999px; padding:.75rem .8rem .75rem 1.3rem; font-size:1rem; transition: background .25s, border-color .25s, color .25s; }
+  .hero-cta span { display:grid; place-items:center; width:2.25rem; height:2.25rem; background:#d8ff4b; color:#131817; border-radius:50%; font-size:1.2rem; transition:transform .25s ease; }
+  .hero-cta:hover, .hero-cta:focus-visible { background:#e9eee4; border-color:#e9eee4; color:#0a0b0c; }
+  .hero-cta:hover span { transform: rotate(10deg); }
+  .hero-cta:focus-visible { outline:2px solid #d8ff4b; outline-offset:5px; }
+  .hero-hint { display:none; position:absolute; bottom:2.4rem; right:4vw; font-size:.75rem; color:#c5c8c5; align-items:center; gap:.7rem; }
+  .hero-art[data-ready] ~ .hero-hint { display:flex; }
+  .hero-hint-dot { width:6px; height:6px; border-radius:50%; background:#d8ff4b; box-shadow:0 0 12px #d8ff4b55; }
+  .touch-hint { display:none; }
+  .hero-fallback { position:absolute; width:min(62%, 580px); aspect-ratio:1; top:48%; left:52%; transform:translate(-50%,-50%); filter: drop-shadow(0 32px 52px #0008); transition:opacity .6s ease; }
+  .hero-art[data-ready] .hero-fallback { opacity:0; }
+  .hero-fallback span { position:absolute; inset:13% 23%; border: 28px solid #a9afae; border-radius: 50%; box-shadow: inset 3px 8px 12px #fcfff6, 6px 3px 10px #000, 0 0 20px #626c73; transform: rotate(-37deg); background:transparent; }
+  .hero-fallback span:nth-child(2) { transform:rotate(37deg); border-color:#6e777b; }
+  .hero-fallback span:nth-child(3) { transform:rotate(88deg); border-color:#cad0cd; }
+  @media (max-width: 760px) {
+    .hero-shell { height:120svh; }
+    .hero-stage { min-height:560px; }
+    .hero-art { inset: 4% -16% 36% -16%; }
+    .hero-stage::after { background: linear-gradient(0deg, #0a0b0c 0%, #0a0b0cdd 20%, transparent 60%); }
+    .hero-copy { width:100%; padding: 0 24px 4rem; }
+    h1 { max-width:13ch; font-size: clamp(3rem, 11vw, 5.75rem); margin-bottom:1.6rem; }
+    .hero-identity { margin-bottom: .85rem; }
+    .hero-cta { gap:1.4rem; padding:.5rem .6rem .5rem 1.05rem; }
+    .hero-hint { bottom:1.4rem; right:24px; font-size:.68rem; }
+    .hero-fallback { width:min(58%,420px); }
+  }
+  @media (pointer:coarse) { .desktop-hint { display:none; } .touch-hint { display:inline; } }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-shell { height:100svh; }
+    .hero-copy { transform:none; opacity:1; }
+    .hero-hint { display:none !important; }
+    .hero-art :global(canvas), .hero-fallback { transition:none; }
+  }
+</style>
+<script>
+  import '../scripts/hero-experiment'
+</script>

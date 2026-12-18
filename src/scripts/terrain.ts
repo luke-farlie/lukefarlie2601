@@ -114,10 +114,11 @@ function start(container: HTMLElement) {
   }
   const toggle = () => {
     last = 0
-    renderer.setAnimationLoop(reduced.matches ? null : tick)
+    renderer.setAnimationLoop(reduced.matches || document.body.hasAttribute('data-home') ? null : tick)
     render()
   }
   reduced.addEventListener('change', toggle)
+  document.addEventListener('astro:page-load', toggle)
   toggle()
 }
 
