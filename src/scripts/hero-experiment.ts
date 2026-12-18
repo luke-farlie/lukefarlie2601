@@ -2,7 +2,7 @@ import * as THREE from 'three'
 
 // Original zero-gravity material study: optical glass and soft-touch graphite spheres.
 type Kind='orb'
-type Finish='glass'|'silicone'
+type Finish='glass'|'silicone'|'chrome'
 type RGB=[number,number,number]
 type Proxy={local:THREE.Vector3;world:THREE.Vector3;radius:number}
 type Piece={
@@ -17,45 +17,31 @@ const TAU=Math.PI*2
 const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z)
 function seedRandom(seed=637){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
 // Irregular asymmetric swarm: larger focal marbles, smaller pieces and distant satellites.
-const layout: [number,number,number,number,Finish,number][]=[
-  [-2.65,.50,-.38,.57,'glass',0xffffff],
-  [-1.86,1.08,.02,.53,'silicone',0x353638],
-  [-1.45,.05,.83,.78,'glass',0xffffff],
-  [-.63,.93,.71,.66,'glass',0xffffff],
-  [.35,.38,1.27,.62,'silicone',0x292a2c],
-  [1.22,.74,.61,.75,'glass',0xffffff],
-  [2.14,.20,.14,.71,'glass',0xffffff],
-  [2.91,-.45,-.25,.43,'silicone',0x4c4d50],
-  [-2.25,-.58,.34,.53,'silicone',0x48494c],
-  [-.79,-.81,.52,.66,'silicone',0x545558],
-  [.15,-.55,1.36,.55,'glass',0xffffff],
-  [1.02,-.75,.80,.68,'glass',0xffffff],
-  [1.94,-.68,.71,.51,'silicone',0x353638],
-  [-.03,1.65,-.10,.42,'silicone',0x96979a],
-  [.72,1.32,-.81,.52,'glass',0xffffff],
-  [-1.32,1.53,-.62,.35,'glass',0xffffff],
-  [2.47,1.08,-.59,.40,'silicone',0x707174],
-  [-2.77,1.26,-.79,.27,'glass',0xffffff],
-  [-3.42,.07,-.45,.28,'silicone',0x636467],
-  [-1.93,-1.22,-.40,.38,'glass',0xffffff],
-  [-.66,-1.42,-.45,.33,'glass',0xffffff],
-  [.29,-1.60,-.11,.34,'silicone',0x797a7d],
-  [1.53,-1.24,-.48,.33,'silicone',0x242527],
-  [2.72,1.36,-.90,.26,'glass',0xffffff],
-  [3.48,.39,-.66,.26,'glass',0xffffff],
-  [2.80,-1.35,-.71,.26,'glass',0xffffff],
-  [-2.78,-1.63,-.91,.29,'silicone',0x4f5052],
-  [.20,2.36,-1.00,.23,'glass',0xffffff],
-  [-3.54,1.23,-1.10,.18,'glass',0xffffff],
-  [1.95,-2.14,-.83,.31,'silicone',0x525356],
-  [-.97,.24,-.91,.48,'silicone',0x68696c],
-  [.70,.05,-.83,.44,'glass',0xffffff]
+const layout:[number,number,number,number,Finish,number][]=[
+  [-2.85,.48,-1.65,.57,'glass',0xffffff],[-1.98,1.00,-.75,.52,'silicone',0xd3d3d3],
+  [-1.56,.18,1.13,.66,'glass',0xffffff],[-.66,.89,.54,.59,'chrome',0xffffff],
+  [.32,.30,1.86,.56,'silicone',0xa5a5a5],[1.23,.70,.75,.73,'chrome',0xffffff],
+  [2.22,.11,.00,.66,'glass',0xffffff],[2.99,-.38,-1.50,.43,'silicone',0xe2e2e2],
+  [-2.26,-.60,.59,.54,'chrome',0xffffff],[-.76,-.82,.03,.66,'silicone',0xc9c9c9],
+  [.16,-.57,1.83,.49,'glass',0xffffff],[1.02,-.80,.67,.62,'glass',0xffffff],
+  [1.91,-.65,-.17,.50,'silicone',0xe7e7e7],[-.03,1.51,-1.05,.43,'silicone',0xf1f1f1],
+  [.75,1.29,-1.80,.52,'glass',0xffffff],[-1.34,1.37,-2.01,.34,'glass',0xffffff],
+  [2.41,.99,-1.55,.40,'silicone',0xd5d5d5],[-2.80,1.10,-1.92,.29,'chrome',0xffffff],
+  [-3.45,.07,-.91,.28,'glass',0xffffff],[-1.94,-1.20,-1.35,.37,'glass',0xffffff],
+  [-.65,-1.37,-1.72,.35,'chrome',0xffffff],[.30,-1.46,-.46,.34,'silicone',0x8c8c8c],
+  [1.54,-1.19,-1.62,.35,'silicone',0xc9c9c9],[2.77,1.28,-2.01,.26,'glass',0xffffff],
+  [3.47,.38,-1.06,.26,'chrome',0xffffff],[2.79,-1.30,-1.80,.27,'glass',0xffffff],
+  [-2.83,-1.54,-1.87,.29,'silicone',0x777777],[.18,2.17,-1.99,.24,'glass',0xffffff],
+  [-3.53,1.07,-2.38,.19,'chrome',0xffffff],[1.94,-1.97,-1.41,.30,'silicone',0x959595],
+  [-.96,.24,-1.75,.48,'silicone',0xededed],[.70,.05,-2.02,.46,'glass',0xffffff],
+  [-.28,.26,-.39,.41,'chrome',0xffffff],[1.44,.22,1.92,.40,'glass',0xffffff],
+  [-.45,-.32,2.34,.39,'chrome',0xffffff],[2.58,.35,-2.25,.34,'silicone',0x888888]
 ]
 function createPieces(){
   const random=seedRandom()
   return layout.map(([x,y,z,r,finish,color]):Piece=>{
     const col=new THREE.Color(color).convertLinearToSRGB(),home=vec(x,y,z),q=new THREE.Quaternion()
-    const mass=Math.max(.10,r*r*r*4.0*(finish==='glass'?1.3:1))
+    const mass=Math.max(.10,r*r*r*4.0*(finish==='chrome'?1.6:finish==='glass'?1.3:1))
     return {kind:'orb',finish,color,rgb:[col.r,col.g,col.b],scale:r,radius:r,home,position:home.clone(),velocity:vec(),
       rotation:q,initial:q.clone(),spin:vec((random()-.5)*.16,(random()-.5)*.16,(random()-.5)*.16),
       proxies:[{local:vec(),world:vec(),radius:r}],invMass:1/mass,invInertia:1/(mass*r*r*.4),phase:random()*TAU}
@@ -65,40 +51,50 @@ function createPieces(){
 function createSound(shell:HTMLElement){
   const button=shell.querySelector<HTMLButtonElement>('[data-hero-sound]')
   let context:AudioContext|undefined,master:GainNode|undefined,enabled=false,last=-1
+  // Original, interaction-only ambient sound. A synthetic stereo room impulse
+  // gives each collision a long tail; no recording, sample or background track.
   const label=()=>{if(button){button.setAttribute('aria-pressed',String(enabled));button.textContent=enabled?'Sound on':'Sound off'}}
   const toggle=async()=>{
     if(!button)return
-    if(enabled){enabled=false;if(master&&context)master.gain.setTargetAtTime(0,context.currentTime,.04);label();return}
+    if(enabled){enabled=false;if(master&&context)master.gain.setTargetAtTime(0,context.currentTime,.05);label();return}
     try{
       if(!context){
         context=new AudioContext();master=context.createGain();master.gain.value=0
-        const compressor=context.createDynamicsCompressor();compressor.threshold.value=-24;compressor.ratio.value=5
-        master.connect(compressor);compressor.connect(context.destination)
+        const compressor=context.createDynamicsCompressor();compressor.threshold.value=-23;compressor.ratio.value=4
+        const dry=context.createGain(),wet=context.createGain(),convolver=context.createConvolver(),damping=context.createBiquadFilter()
+        dry.gain.value=.34;wet.gain.value=.78;damping.type='lowpass';damping.frequency.value=2900
+        const frames=Math.floor(context.sampleRate*2.6),ir=context.createBuffer(2,frames,context.sampleRate),random=seedRandom(2891)
+        for(let channel=0;channel<2;channel++){
+          const samples=ir.getChannelData(channel)
+          for(let i=0;i<frames;i++){const t=i/frames;samples[i]=(random()*2-1)*Math.pow(1-t,3.6)*Math.min(1,t*620)}
+        }
+        convolver.buffer=ir;master.connect(dry);dry.connect(compressor)
+        master.connect(damping);damping.connect(convolver);convolver.connect(wet);wet.connect(compressor);compressor.connect(context.destination)
       }
-      await context.resume();enabled=true;master!.gain.setTargetAtTime(.38,context.currentTime,.06);label()
+      await context.resume();enabled=true;master!.gain.setTargetAtTime(.42,context.currentTime,.09);label()
     }catch{enabled=false;label()}
   }
   button?.addEventListener('click',toggle)
+  const scale=[146.83,174.61,196.00,220.00,261.63,293.66,349.23,392.00,440.00,523.25,587.33,698.46]
   const impact:Impact=(a,b,energy)=>{
     if(!enabled||!context||!master||context.state!=='running')return
     const now=context.currentTime
-    if(now-last<.055||energy<.36)return
+    if(now-last<.115||energy<.30)return
     last=now
-    const glass=a.finish==='glass'||b?.finish==='glass',r=Math.min(a.radius,b?.radius??a.radius)
-    const fundamental=glass?420+720*(1-clamp(r,.15,.85)):95+90*(1-clamp(r,.15,.85))
-    const amp=clamp(energy*.032,.012,.12),duration=glass?.25:.10
-    const pan=context.createStereoPanner(),out=context.createGain();pan.pan.value=clamp(a.position.x/4,-.8,.8)
+    const glass=a.finish==='glass'||b?.finish==='glass',metal=a.finish==='chrome'||b?.finish==='chrome',r=Math.min(a.radius,b?.radius??a.radius)
+    const note=clamp(Math.floor((.87-r)*13)+(glass?3:metal?1:-1),0,scale.length-1),fundamental=scale[note]
+    const amp=clamp(energy*.022,.009,.075),duration=glass?.90:metal?.72:.52
+    const pan=context.createStereoPanner(),out=context.createGain();pan.pan.value=clamp(a.position.x/4,-.78,.78)
     out.gain.value=amp;out.connect(pan);pan.connect(master)
-    const partials=glass?[[1,1],[2.76,.25],[5.12,.09]]:[[1,1],[1.54,.14]]
+    const partials=glass?[[1,1],[2,.29],[3,.09],[4.02,.035]]:metal?[[1,1],[1.5,.19],[2,.12]]:[[1,1],[2,.10]]
     for(const [ratio,level] of partials){
-      const osc=context.createOscillator(),env=context.createGain()
-      osc.type='sine';osc.frequency.setValueAtTime(fundamental*ratio,now);osc.frequency.exponentialRampToValueAtTime(fundamental*ratio*(glass?.995:.72),now+duration)
-      env.gain.setValueAtTime(.0001,now);env.gain.exponentialRampToValueAtTime(Math.max(.001,level),now+.004)
+      const osc=context.createOscillator(),env=context.createGain();osc.type='sine'
+      osc.frequency.setValueAtTime(fundamental*ratio,now);osc.frequency.exponentialRampToValueAtTime(fundamental*ratio*(glass?.997:.975),now+duration)
+      env.gain.setValueAtTime(.0001,now);env.gain.exponentialRampToValueAtTime(Math.max(.001,level),now+.014)
       env.gain.exponentialRampToValueAtTime(.0001,now+duration/Math.sqrt(ratio))
-      osc.connect(env);env.connect(out);osc.start(now);osc.stop(now+duration+.02)
-      osc.onended=()=>{osc.disconnect();env.disconnect()}
+      osc.connect(env);env.connect(out);osc.start(now);osc.stop(now+duration+.04);osc.onended=()=>{osc.disconnect();env.disconnect()}
     }
-    setTimeout(()=>{out.disconnect();pan.disconnect()},(duration+.12)*1000)
+    setTimeout(()=>{out.disconnect();pan.disconnect()},(duration+.14)*1000)
   }
   return {impact,dispose:()=>{button?.removeEventListener('click',toggle);enabled=false;label();void context?.close()}}
 }
@@ -221,80 +217,46 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
   }
 }
 
-function studioEnvironment(renderer: THREE.WebGLRenderer) {
-  const studio = new THREE.Scene()
-  studio.background = new THREE.Color(0x08090a)
-  const panels: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = []
-  // Photographic softbox profile: a bright interior feathering into an unlit border.
-  const c=document.createElement('canvas');c.width=128;c.height=128
-  const ctx=c.getContext('2d')!,pixels=ctx.createImageData(128,128)
-  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
-    const d=Math.min(x,y,127-x,127-y)/127,edge=clamp(d*16,0,1)
-    const v=Math.round(255*(.82+.18*Math.sin(Math.PI*x/127)*Math.sin(Math.PI*y/127))*edge*edge*(3-2*edge))
-    const i=(y*128+x)*4;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;pixels.data[i+3]=255
-  }
-  ctx.putImageData(pixels,0,0)
-  const diffuser=new THREE.CanvasTexture(c);diffuser.colorSpace=THREE.SRGBColorSpace
-  const panel=(w:number,h:number,pos:[number,number,number],color:[number,number,number])=>{
-    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({
-      color:new THREE.Color().setRGB(...color),map:diffuser,side:THREE.DoubleSide
-    }))
-    mesh.position.set(...pos);mesh.lookAt(0,0,0);studio.add(mesh);panels.push(mesh)
-  }
-  panel(7,5,[-4,5,4],[5.2,5.2,5.2]) // warm key
-  panel(1.7,6.8,[5.2,1,3],[4.5,4.5,4.5]) // crisp vertical strip
-  panel(5,.65,[0,-5,3],[2.4,2.45,2.6])
-  panel(1.2,6,[-5,0,-2],[1.55,1.75,2.15])
-  panel(3.8,2.5,[3,4,-5],[3.15,3.6,4])
-  panel(2,2,[4,-2,-3],[.9,.9,.9])
-  panel(5.2,3.6,[-2,1.5,-6],[2.6,2.6,2.6])
-  panel(1.7,3.6,[2.4,-1.5,-5.5],[1.9,1.9,1.9])
-  const pmrem=new THREE.PMREMGenerator(renderer)
-  const target=pmrem.fromScene(studio,.015)
-  for(const mesh of panels){mesh.geometry.dispose();mesh.material.dispose()}
-  diffuser.dispose();pmrem.dispose();return target
-}
-
+// Analytic GPU ray renderer. Reflections and transmission actually see the
+// surrounding spheres, rather than all wearing the same static environment map.
 function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
-  const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'})
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.setClearColor(0,0)
-  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;renderer.outputColorSpace=THREE.SRGBColorSpace
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap
-  art.append(renderer.domElement)
-  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(39,1,.1,100)
-  const environment=studioEnvironment(renderer);scene.environment=environment.texture
-  const key=new THREE.DirectionalLight(0xffffff,2.6);key.position.set(-4.5,6,7);key.castShadow=true
-  key.shadow.mapSize.set(1536,1536);key.shadow.camera.left=-5.5;key.shadow.camera.right=5.5;key.shadow.camera.top=4;key.shadow.camera.bottom=-4
-  key.shadow.camera.near=.5;key.shadow.camera.far=20;key.shadow.bias=-.0003;key.shadow.normalBias=.018;key.shadow.radius=4
-  scene.add(key)
-  const fill=new THREE.DirectionalLight(0xf9f9f9,.45);fill.position.set(5,1,3);scene.add(fill)
-  const rim=new THREE.DirectionalLight(0xffffff,1.05);rim.position.set(0,4,-5);scene.add(rim)
-  scene.add(new THREE.HemisphereLight(0xe3e3e3,0x161616,.18))
-  const pieces=createPieces(),sphere=new THREE.SphereGeometry(1,64,48),materials:THREE.MeshPhysicalMaterial[]=[]
-  const meshes=pieces.map(piece=>{
-    const glass=piece.finish==='glass'
-    const material=new THREE.MeshPhysicalMaterial(glass?{
-      color:0xffffff,metalness:0,roughness:.018,transmission:1,ior:1.49,thickness:2,attenuationColor:new THREE.Color(0xf5f5f5),
-      attenuationDistance:12,envMapIntensity:1.35,clearcoat:0
-    }:{
-      color:piece.color,metalness:0,roughness:.86,envMapIntensity:.65,
-      specularIntensity:.21,sheen:.09,sheenColor:new THREE.Color(0x6a6a6a),sheenRoughness:1
-    })
-    materials.push(material)
-    const mesh=new THREE.Mesh(sphere,material);mesh.scale.setScalar(piece.radius)
-    mesh.castShadow=!glass;mesh.receiveShadow=!glass;scene.add(mesh);return mesh
-  })
-  const size=()=>{const w=art.clientWidth,h=art.clientHeight;if(!w||!h)return;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)}
-  const draw=(progress:number,time:number,camZ:number)=>{
-    camera.position.set(0,0,camZ);camera.lookAt(0,0,0)
-    for(let i=0;i<meshes.length;i++){meshes[i].position.copy(pieces[i].position);meshes[i].quaternion.copy(pieces[i].rotation)}
-    renderer.render(scene,camera)
-  }
+  const renderer=new THREE.WebGLRenderer({alpha:true,antialias:false,powerPreference:'high-performance'})
+  renderer.setClearColor(0,0);renderer.outputColorSpace=THREE.SRGBColorSpace;art.append(renderer.domElement)
+  const pieces=createPieces(),count=pieces.length,scene=new THREE.Scene(),camera=new THREE.Camera()
+  const uniforms={uSphere:{value:pieces.map(()=>new THREE.Vector4())},uMat:{value:pieces.map(p=>new THREE.Vector2(p.finish==='glass'?1:p.finish==='chrome'?2:0,p.rgb[0]))},uCameraZ:{value:10.8},uAspect:{value:1},uResolution:{value:new THREE.Vector2(1,1)}}
+  const vertexShader='varying vec2 vRayUv;void main(){vRayUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}'
+  const fragmentShader=[
+    '#define N '+count,
+    'varying vec2 vRayUv;uniform vec4 uSphere[N];uniform vec2 uMat[N];uniform float uCameraZ,uAspect;uniform vec2 uResolution;',
+    'struct Hit{float t;int i;vec3 p;vec3 n;};',
+    'float panel(vec3 d,vec3 p,vec2 size,float power){vec3 n=normalize(p),u=normalize(cross(vec3(0.,1.,0.),n)),v=cross(n,u);float f=dot(n,d);if(f<.03)return 0.;vec2 q=abs(vec2(dot(d,u),dot(d,v)))*length(p)*2./(f*size);float e=1.-smoothstep(.86,1.,max(q.x,q.y));return power*e;}',
+    'float environment(vec3 d){float l=.002+.009*max(d.y,0.);',
+    'l+=panel(d,vec3(-4.,6.,4.),vec2(7.,3.8),5.0);l+=panel(d,vec3(0.1,7.,2.),vec2(3.8,4.6),5.7);l+=panel(d,vec3(4.5,5.,3.),vec2(3.0,4.0),5.2);',
+    'l+=panel(d,vec3(5.,.4,3.),vec2(1.4,5.),3.2);l+=panel(d,vec3(-5.,.5,-3.),vec2(2.,4.),2.1);l+=panel(d,vec3(0.,-5.,3.),vec2(4.5,.9),2.4);',
+    'l+=panel(d,vec3(-2.,2.3,-6.),vec2(3.4,3.0),3.5);l+=panel(d,vec3(2.5,-1.4,-5.5),vec2(1.5,3.1),2.4);return l;}',
+    'Hit cast(vec3 o,vec3 d,int skip){float best=100.;int id=-1;for(int j=0;j<N;j++){if(j==skip)continue;vec4 s=uSphere[j];vec3 oc=o-s.xyz;float b=dot(d,oc),c=dot(oc,oc)-s.w*s.w,disc=b*b-c;if(disc<0.)continue;float t=-b-sqrt(disc);if(t>.003&&t<best){id=j;best=t;}}vec3 p=o+d*best;vec3 n=id<0?vec3(0.):normalize(p-uSphere[max(id,0)].xyz);return Hit(best,id,p,n);}',
+    'float matte(Hit h){vec3 n=h.n;float key=max(dot(n,normalize(vec3(-.39,.70,.60))),0.),fill=max(dot(n,normalize(vec3(.66,.12,.74))),0.),rim=max(dot(n,normalize(vec3(.18,.57,-.80))),0.);float ao=1.;',
+    'for(int j=0;j<N;j++){if(j==h.i||uMat[j].x>0.5)continue;vec4 s=uSphere[j];vec3 delta=s.xyz-h.p;float d=length(delta);if(d<s.w+.75){float c=max(0.,dot(n,delta/max(d,.001)));float gap=max(0.,d-s.w);ao*=1.-.45*c*exp(-gap*gap*7.);}}',
+    'float g=uMat[h.i].y;return g*g*(.032+1.62*key+.27*fill+.72*rim)*max(.28,ao);}',
+    'void lens(Hit h,vec3 d,out vec3 exitP,out vec3 exitD,out float f,out float ef){float cosI=clamp(-dot(d,h.n),0.,1.);f=.039+.961*pow(1.-cosI,5.);vec3 inside=refract(d,h.n,1./1.49);float distance=-2.*uSphere[h.i].w*dot(inside,h.n);exitP=h.p+inside*distance;vec3 normal=normalize(exitP-uSphere[h.i].xyz);exitD=refract(inside,-normal,1.49);if(dot(exitD,exitD)<.001)exitD=reflect(inside,normal);exitD=normalize(exitD);ef=.039+.961*pow(1.-clamp(dot(exitD,normal),0.,1.),5.);}',
+    'float transport(vec3 o,vec3 d,int skip){float power=1.,light=0.;for(int bounce=0;bounce<4;bounce++){Hit h=cast(o,d,skip);if(h.i<0)return light+power*environment(d);float kind=uMat[h.i].x;if(kind<.5)return light+power*matte(h);vec3 r=reflect(d,h.n);if(kind>1.5){power*=.91;d=r;o=h.p+d*.004;skip=h.i;continue;}vec3 e,t;float f,ef;lens(h,d,e,t,f,ef);light+=power*f*environment(r);power*=max(.02,(1.-f)*(1.-ef)*.985);d=t;o=e+d*.004;skip=h.i;}return light+power*environment(d)*.87;}',
+    'float shade(Hit h,vec3 d){float kind=uMat[h.i].x;if(kind<.5)return matte(h);vec3 r=reflect(d,h.n);if(kind>1.5)return .96*transport(h.p+r*.004,r,h.i);vec3 e,t;float f,ef;lens(h,d,e,t,f,ef);float reflected=transport(h.p+r*.004,r,h.i);float transmitted=transport(e+t*.004,t,h.i);return f*reflected+(1.-f)*(1.-ef)*transmitted+.13*ef*environment(r);}',
+    'vec2 sampleRay(vec3 o,vec3 d){Hit h=cast(o,d,-1);if(h.i<0)return vec2(0.0);return vec2(shade(h,d),1.0);}',
+    'void main(){vec2 uv=vRayUv*2.-1.;vec3 origin=vec3(0.,0.,uCameraZ);vec3 dir=normalize(vec3(uv.x*uAspect*.3541186,uv.y*.3541186,-1.));Hit h=cast(origin,dir,-1);if(h.i<0){gl_FragColor=vec4(0.);return;}float light=shade(h,dir);float alpha=1.;',
+    // Small depth-dependent aperture samples produce subtle lens defocus on extreme layers.
+    'float defocus=abs(h.p.z-.46);if(defocus>1.1){float t=(uCameraZ-.46)/-dir.z;vec3 focus=origin+dir*t;vec2 pattern=fract(gl_FragCoord.xy*.5)*2.-1.;vec3 o=origin+vec3((pattern+vec2(.3,-.3))*.065,0.);vec2 s=sampleRay(o,normalize(focus-o));light=mix(light,s.x,.35);alpha=mix(alpha,s.y,.35);}',
+    'float tone=sqrt(clamp(1.-exp(-max(0.,light)*1.15),0.,1.));gl_FragColor=vec4(vec3(tone),alpha);}'
+  ].join('\n')
+  const material=new THREE.ShaderMaterial({uniforms,vertexShader,fragmentShader,transparent:true,depthWrite:false,depthTest:false})
+  const geometry=new THREE.PlaneGeometry(2,2);const quad=new THREE.Mesh(geometry,material);quad.frustumCulled=false;scene.add(quad)
+  renderer.debug.onShaderError=()=>{throw new Error('Optical shader compilation failed')}
+  const size=()=>{const w=art.clientWidth,h=art.clientHeight;if(!w||!h)return;renderer.setPixelRatio(Math.min(devicePixelRatio,1.15,Math.sqrt(850000/(w*h))));renderer.setSize(w,h,false);uniforms.uAspect.value=w/h;uniforms.uResolution.value.set(renderer.domElement.width,renderer.domElement.height)}
+  const draw=(progress:number,time:number,camZ:number)=>{uniforms.uCameraZ.value=camZ;for(let i=0;i<pieces.length;i++){const p=pieces[i];uniforms.uSphere.value[i].set(p.position.x,p.position.y,p.position.z,p.radius)}renderer.render(scene,camera)}
   const stop=createMotion(art,stage,shell,pieces,draw,size)
   art.dataset.ready='';art.dataset.engine='webgl'
   const lost=()=>{stop();art.removeAttribute('data-ready')}
   renderer.domElement.addEventListener('webglcontextlost',lost)
-  return ()=>{stop();sphere.dispose();for(const m of materials)m.dispose();environment.dispose();key.shadow.dispose();renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.dispose();renderer.domElement.remove();art.removeAttribute('data-ready');art.removeAttribute('data-engine')}
+  return ()=>{stop();geometry.dispose();material.dispose();renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.dispose();renderer.domElement.remove();art.removeAttribute('data-ready');art.removeAttribute('data-engine')}
 }
 
 // Analytic glass fallback: trace rays through the front and rear curved surfaces.
@@ -303,7 +265,7 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
 type Softbox={nx:number;ny:number;nz:number;ux:number;uy:number;uz:number;vx:number;vy:number;vz:number;halfW:number;halfH:number;strength:number}
 function softboxes(){
   const entries:[number,number,number,number,number,number][]=[
-    [-4,5,4,7,5,3.6],[5.2,1,3,1.7,6.8,3.7],[0,-5,3,5,.65,1.8],[-5,0,-2,1.2,6,1.3],[3,4,-5,3.8,2.5,3.0],[4,-2,-3,2,2,.8],[-2,1.5,-6,5.2,3.6,2.6],[2.4,-1.5,-5.5,1.7,3.6,1.9]
+    [-4,6,4,7,3.8,5.0],[.1,7,2,3.8,4.6,5.7],[4.5,5,3,3,4,5.2],[5,.4,3,1.4,5,3.2],[-5,.5,-3,2,4,2.1],[0,-5,3,4.5,.9,2.4],[-2,2.3,-6,3.4,3,3.5],[2.5,-1.4,-5.5,1.5,3.1,2.4]
   ]
   return entries.map(([x,y,z,w,h,strength]):Softbox=>{
     const normal=vec(x,y,z),len=normal.length();normal.normalize()
@@ -316,25 +278,25 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   art.append(canvas)
   const pieces=createPieces(),panels=softboxes()
   const n=pieces.length,cx=new Float32Array(n),cy=new Float32Array(n),cz=new Float32Array(n),radius=new Float32Array(n),r2=new Float32Array(n),glass=new Uint8Array(n),base=new Float32Array(n)
-  pieces.forEach((p,i)=>{radius[i]=p.radius;r2[i]=p.radius*p.radius;glass[i]=p.finish==='glass'?1:0;base[i]=p.rgb[0]*.30+p.rgb[1]*.59+p.rgb[2]*.11})
-  let w=1,h=1,focal=1,image=ctx.createImageData(1,1),depth=new Float32Array(1),owner=new Int16Array(1),rayX=new Float32Array(1),rayY=new Float32Array(1),rayZ=new Float32Array(1)
+  pieces.forEach((p,i)=>{radius[i]=p.radius;r2[i]=p.radius*p.radius;glass[i]=p.finish==='glass'?1:p.finish==='chrome'?2:0;base[i]=p.rgb[0]*.30+p.rgb[1]*.59+p.rgb[2]*.11})
+  let w=1,h=1,focal=1,image=ctx.createImageData(1,1),depth=new Float32Array(1),owner=new Int16Array(1),rayX=new Float32Array(1),rayY=new Float32Array(1),rayZ=new Float32Array(1),snapshot=new Uint8ClampedArray(4)
   function size(){
     const cw=art.clientWidth,ch=art.clientHeight;if(!cw||!ch)return
-    const ratio=Math.min(.9,Math.sqrt(530000/(cw*ch)))
+    const ratio=Math.min(.91,Math.sqrt(510000/(cw*ch)))
     w=Math.max(1,Math.round(cw*ratio));h=Math.max(1,Math.round(ch*ratio));focal=h/(2*Math.tan(39*Math.PI/360))
-    canvas.width=w;canvas.height=h;image=ctx.createImageData(w,h);depth=new Float32Array(w*h);owner=new Int16Array(w*h);rayX=new Float32Array(w*h);rayY=new Float32Array(w*h);rayZ=new Float32Array(w*h)
+    canvas.width=w;canvas.height=h;image=ctx.createImageData(w,h);depth=new Float32Array(w*h);owner=new Int16Array(w*h);rayX=new Float32Array(w*h);rayY=new Float32Array(w*h);rayZ=new Float32Array(w*h);snapshot=new Uint8ClampedArray(w*h*4)
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const i=y*w+x,px=(x+.5-w*.5)/focal,py=(h*.5-y-.5)/focal,len=Math.hypot(px,py,1)
       rayX[i]=px/len;rayY[i]=py/len;rayZ[i]=-1/len
     }
   }
   function env(x:number,y:number,z:number){
-    let light=.004+.007*Math.max(0,y)
+    let light=.002+.009*Math.max(0,y)
     for(const p of panels){
       const dot=x*p.nx+y*p.ny+z*p.nz
       if(dot<=.05)continue
       const u=Math.abs(x*p.ux+y*p.uy+z*p.uz)/(dot*p.halfW),v=Math.abs(x*p.vx+y*p.vy+z*p.vz)/(dot*p.halfH)
-      const t=clamp((1-Math.max(u,v))*8,0,1);light+=p.strength*t*t*(3-2*t)
+      const t=clamp((1-Math.max(u,v))*7,0,1);light+=p.strength*t*t*(3-2*t)
     }
     return light
   }
@@ -343,36 +305,44 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     const key=Math.max(0,-.40*nx+.68*ny+.61*nz),fill=Math.max(0,.66*nx+.12*ny+.74*nz),rim=Math.max(0,.18*nx+.57*ny-.80*nz)
     let ao=1
     for(let j=0;j<n;j++){if(j===i||glass[j])continue;const dx=cx[j]-px,dy=cy[j]-py,dz=cz[j]-pz,d2=dx*dx+dy*dy+dz*dz,reach=radius[j]+.7
-      if(d2<reach*reach){const d=Math.sqrt(d2),dir=Math.max(0,(nx*dx+ny*dy+nz*dz)/Math.max(.001,d)),gap=Math.max(0,d-radius[j]);ao*=1-.31*dir*Math.exp(-gap*gap*8)}
+      if(d2<reach*reach){const d=Math.sqrt(d2),dir=Math.max(0,(nx*dx+ny*dy+nz*dz)/Math.max(.001,d)),gap=Math.max(0,d-radius[j]);ao*=1-.45*dir*Math.exp(-gap*gap*7)}
     }
-    return base[i]*base[i]*(.15+1.2*key+.32*fill+.52*rim)*Math.max(.34,ao)
+    return base[i]*base[i]*(.032+1.62*key+.27*fill+.72*rim)*Math.max(.28,ao)
   }
   function through(x:number,y:number,z:number,dx:number,dy:number,dz:number,exclude:number){
-    let nearest=100,hit=-1
-    for(let j=0;j<n;j++){
-      if(j===exclude)continue
-      const ox=x-cx[j],oy=y-cy[j],oz=z-cz[j],b=dx*ox+dy*oy+dz*oz,c=ox*ox+oy*oy+oz*oz-r2[j],disc=b*b-c
-      if(disc<0)continue
-      const t=-b-Math.sqrt(disc)
-      if(t>.003&&t<nearest){nearest=t;hit=j}
+    let light=0,power=1
+    for(let bounce=0;bounce<4;bounce++){
+      let nearest=100,hit=-1
+      for(let j=0;j<n;j++){
+        if(j===exclude)continue
+        const ox=x-cx[j],oy=y-cy[j],oz=z-cz[j],b=dx*ox+dy*oy+dz*oz,c=ox*ox+oy*oy+oz*oz-r2[j],disc=b*b-c
+        if(disc<0)continue
+        const t=-b-Math.sqrt(disc);if(t>.003&&t<nearest){nearest=t;hit=j}
+      }
+      if(hit<0)return light+power*env(dx,dy,dz)
+      const px=x+dx*nearest,py=y+dy*nearest,pz=z+dz*nearest,inv=1/radius[hit]
+      const nx=(px-cx[hit])*inv,ny=(py-cy[hit])*inv,nz=(pz-cz[hit])*inv
+      if(!glass[hit])return light+power*matte(hit,nx,ny,nz,px,py,pz)
+      const cos=clamp(-(dx*nx+dy*ny+dz*nz),0,1),rx=dx+2*cos*nx,ry=dy+2*cos*ny,rz=dz+2*cos*nz
+      if(glass[hit]===2){
+        power*=.91;dx=rx;dy=ry;dz=rz;x=px+dx*.004;y=py+dy*.004;z=pz+dz*.004;exclude=hit;continue
+      }
+      const f=.039+.961*Math.pow(1-cos,5),eta=1/1.49,k=Math.sqrt(Math.max(0,1-eta*eta*(1-cos*cos))),b=eta*cos-k
+      const ix=dx*eta+b*nx,iy=dy*eta+b*ny,iz=dz*eta+b*nz,travel=-2*radius[hit]*(ix*nx+iy*ny+iz*nz)
+      const x2=px+ix*travel,y2=py+iy*travel,z2=pz+iz*travel,ex=(x2-cx[hit])*inv,ey=(y2-cy[hit])*inv,ez=(z2-cz[hit])*inv
+      const c2=clamp(ix*ex+iy*ey+iz*ez,0,1),q=1-1.49*1.49*(1-c2*c2)
+      light+=power*f*env(rx,ry,rz)
+      if(q<0)return light+power*(1-f)*env(rx,ry,rz)
+      const m=Math.sqrt(q)-1.49*c2,ef=.039+.961*Math.pow(1-Math.sqrt(q),5)
+      dx=1.49*ix+m*ex;dy=1.49*iy+m*ey;dz=1.49*iz+m*ez
+      power*=Math.max(.02,(1-f)*(1-ef)*.985);x=x2+dx*.004;y=y2+dy*.004;z=z2+dz*.004;exclude=hit
     }
-    if(hit<0)return env(dx,dy,dz)
-    const px=x+dx*nearest,py=y+dy*nearest,pz=z+dz*nearest,inv=1/radius[hit]
-    const nx=(px-cx[hit])*inv,ny=(py-cy[hit])*inv,nz=(pz-cz[hit])*inv
-    if(!glass[hit])return matte(hit,nx,ny,nz,px,py,pz)
-    // A secondary marble bends the ray again, creating layered lens reflections.
-    const cos=clamp(-(dx*nx+dy*ny+dz*nz),0,1),f=.04+.96*Math.pow(1-cos,5),eta=1/1.49
-    const k=Math.sqrt(Math.max(0,1-eta*eta*(1-cos*cos))),b=eta*cos-k
-    const ix=dx*eta+b*nx,iy=dy*eta+b*ny,iz=dz*eta+b*nz,travel=-2*radius[hit]*(ix*nx+iy*ny+iz*nz)
-    const ex=(px+ix*travel-cx[hit])/radius[hit],ey=(py+iy*travel-cy[hit])/radius[hit],ez=(pz+iz*travel-cz[hit])/radius[hit]
-    const c2=clamp(ix*ex+iy*ey+iz*ez,0,1),q=1-1.49*1.49*(1-c2*c2),m=Math.sqrt(Math.max(0,q))-1.49*c2
-    const rear=env(1.49*ix+m*ex,1.49*iy+m*ey,1.49*iz+m*ez)
-    return env(dx+2*cos*nx,dy+2*cos*ny,dz+2*cos*nz)*f+rear*(1-f)*.90
+    return light+power*env(dx,dy,dz)*.87
   }
   function optical(i:number,px:number,py:number,pz:number,nx:number,ny:number,nz:number,dx:number,dy:number,dz:number){
-    const cos=clamp(-(dx*nx+dy*ny+dz*nz),0,1),f=.039+.961*Math.pow(1-cos,5)
-    const rx=dx+2*cos*nx,ry=dy+2*cos*ny,rz=dz+2*cos*nz
-    const reflection=cos<.65?through(px+rx*.004,py+ry*.004,pz+rz*.004,rx,ry,rz,i):env(rx,ry,rz)
+    const cos=clamp(-(dx*nx+dy*ny+dz*nz),0,1),f=.039+.961*Math.pow(1-cos,5),rx=dx+2*cos*nx,ry=dy+2*cos*ny,rz=dz+2*cos*nz
+    const reflection=through(px+rx*.004,py+ry*.004,pz+rz*.004,rx,ry,rz,i)
+    if(glass[i]===2)return reflection*.96
     const eta=1/1.49,k=Math.sqrt(Math.max(0,1-eta*eta*(1-cos*cos))),b=eta*cos-k
     const ix=dx*eta+b*nx,iy=dy*eta+b*ny,iz=dz*eta+b*nz
     const travel=-2*radius[i]*(ix*nx+iy*ny+iz*nz)
@@ -384,7 +354,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     const ox=1.49*ix+m*ex,oy=1.49*iy+m*ey,oz=1.49*iz+m*ez
     const exitF=.039+.961*Math.pow(1-Math.sqrt(q),5)
     const transmission=through(x2+ox*.004,y2+oy*.004,z2+oz*.004,ox,oy,oz,i)
-    return reflection*f+transmission*(1-f)*(1-exitF)*.94+reflection*exitF*.19
+    return reflection*f+transmission*(1-f)*(1-exitF)+env(rx,ry,rz)*exitF*.13
   }
   function draw(progress:number,time:number,camZ:number){
     const data=image.data;data.fill(0);owner.fill(-1);depth.fill(Infinity)
@@ -410,6 +380,15 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
         seed=Math.imul(seed^(seed>>>15),2246822519);l*=.965+(((seed>>>17)&255)/255)*.07
       }
       const tone=display(l),j=k*4;data[j]=tone;data[j+1]=tone;data[j+2]=tone;data[j+3]=255
+    }
+    // Depth-of-field falloff: subtle optical softness on the far/near layers.
+    snapshot.set(data)
+    for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
+      const k=y*w+x,i=owner[k];if(i<0)continue
+      const z=cz[i],defocus=Math.abs(z-.46);if(defocus<1.30)continue
+      const mix=clamp((defocus-1.3)*.26,0,.42),d=defocus>2.0?2:1,a=k*4
+      const p1=(k-d)*4,p2=(k+d)*4,p3=(k-d*w)*4,p4=(k+d*w)*4
+      for(let channel=0;channel<4;channel++)data[a+channel]=snapshot[a+channel]*(1-mix)+(snapshot[p1+channel]+snapshot[p2+channel]+snapshot[p3+channel]+snapshot[p4+channel])*.25*mix
     }
     ctx.putImageData(image,0,0)
   }
