@@ -5,7 +5,7 @@ const { title, cta } = Astro.props
 <section class="hero-shell" data-hero-experiment aria-labelledby="hero-title">
   <div class="hero-stage" data-hero-stage>
     <div class="hero-art" data-hero-art aria-hidden="true">
-      <div class="hero-fallback"><span></span><span></span><span></span><span></span></div>
+      <div class="hero-fallback"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
     </div>
     <div class="hero-copy">
       <p class="hero-identity">Luke Farlie <span></span> Digital designer</p>
@@ -25,18 +25,18 @@ const { title, cta } = Astro.props
 </section>
 
 <style>
-  .hero-shell { position: relative; height: 137svh; background: #0a0b0c; color: #f5f5f1; }
+  .hero-shell { position: relative; height: 137svh; background: #080808; color: #f5f5f1; }
   .hero-stage {
     position: sticky; top: 0; isolation: isolate; height: 100svh; min-height: 540px; overflow: hidden;
     display: flex; align-items: flex-end;
-    background: radial-gradient(ellipse at 70% 42%, #111113 0%, #080809 44%, #050506 77%);
+    background: #080808;
   }
-  .hero-art { position: absolute; z-index: -1; inset: 0 -4% 0 26%; pointer-events: none; }
+  .hero-art { position: absolute; z-index: -1; inset: 0; pointer-events: none; }
   .hero-art :global(canvas) { width:100%; height:100%; display:block; position:absolute; inset:0; opacity:0; transition:opacity .65s ease; }
   .hero-art[data-ready] :global(canvas) { opacity:1; }
   .hero-stage::after {
     content: ""; z-index: -1; position:absolute; inset:0; pointer-events:none;
-    background: linear-gradient(90deg, #0a0b0c 0%, rgba(10,11,12,.93) 11%, rgba(10,11,12,.38) 33%, transparent 59%);
+    background: linear-gradient(0deg, rgba(5,5,5,.78) 0%, rgba(5,5,5,.40) 20%, transparent 58%), linear-gradient(90deg, rgba(5,5,5,.34) 0%, transparent 45%);
   }
   .hero-copy {
     padding: 6rem 0 clamp(4rem,8vh,7.5rem) max(4vw,24px);
@@ -45,39 +45,42 @@ const { title, cta } = Astro.props
     transform: translateY(calc(var(--hero-scroll, 0) * -24px));
     opacity: calc(1 - var(--hero-scroll, 0) * .42);
   }
-  .hero-identity { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; color:#c8c9c7; font-size:clamp(.75rem,1.1vw,1rem); margin-bottom:1.4rem; }
+  .hero-identity { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; color:#d2d2d2; font-size:clamp(.75rem,1.1vw,1rem); margin-bottom:1.4rem; }
   .hero-identity span { width:18px; height:1px; background:#858987; }
   h1 { font-size:clamp(3.65rem,7.2vw,8.8rem); line-height:.96; font-weight:400; letter-spacing:-.052em; max-width: 12ch; text-wrap:balance; margin:0 0 clamp(2rem,4vh,3rem); }
   .hero-cta { display:inline-flex; gap:2.5rem; align-items:center; border:1px solid #b0b3ae; border-radius:999px; padding:.75rem .8rem .75rem 1.3rem; font-size:1rem; transition: background .25s, border-color .25s, color .25s; }
-  .hero-cta span { display:grid; place-items:center; width:2.25rem; height:2.25rem; background:#d8ff4b; color:#131817; border-radius:50%; font-size:1.2rem; transition:transform .25s ease; }
+  .hero-cta span { display:grid; place-items:center; width:2.25rem; height:2.25rem; background:#f5f5f5; color:#131817; border-radius:50%; font-size:1.2rem; transition:transform .25s ease; }
   .hero-cta:hover, .hero-cta:focus-visible { background:#e9eee4; border-color:#e9eee4; color:#0a0b0c; }
   .hero-cta:hover span { transform: rotate(10deg); }
-  .hero-cta:focus-visible { outline:2px solid #d8ff4b; outline-offset:5px; }
+  .hero-cta:focus-visible { outline:2px solid #f5f5f5; outline-offset:5px; }
   .hero-hint { display:none; position:absolute; bottom:2.4rem; right:4vw; font-size:.75rem; color:#c5c8c5; align-items:center; gap:.7rem; }
   .hero-art[data-ready] ~ .hero-hint { display:flex; }
-  .hero-hint-dot { width:6px; height:6px; border-radius:50%; background:#d8ff4b; box-shadow:0 0 12px #d8ff4b55; }
+  .hero-hint-dot { width:6px; height:6px; border-radius:50%; background:#f5f5f5; box-shadow:0 0 12px #ffffff55; }
   .touch-hint { display:none; }
-  .hero-fallback { position:absolute; width:min(62%, 580px); aspect-ratio:1; top:48%; left:52%; transform:translate(-50%,-50%); filter: drop-shadow(0 32px 52px #0008); transition:opacity .6s ease; }
+  .hero-fallback { position:absolute; width:100%; height:100%; top:0; left:0; overflow:hidden; background:#101010; transition:opacity .6s ease; }
   .hero-art[data-ready] .hero-fallback { opacity:0; }
-  .hero-sound { border:1px solid #6d7074; color:#e3e4e3; border-radius:999px; padding:.38rem .75rem; cursor:pointer; background:#151719aa; font:inherit; white-space:nowrap; transition:background .2s,border-color .2s; }
-  .hero-sound[aria-pressed="true"] { border-color:#d8ff4b; color:#d8ff4b; }
+  .hero-sound { border:1px solid #6d7074; color:#e3e4e3; border-radius:999px; padding:.38rem .75rem; cursor:pointer; background:#121212aa; font:inherit; white-space:nowrap; transition:background .2s,border-color .2s; }
+  .hero-sound[aria-pressed="true"] { border-color:#f5f5f5; color:#f5f5f5; }
   .hero-sound:hover,.hero-sound:focus-visible { color:white; border-color:white; }
-  .hero-fallback span { position:absolute; border-radius:50%; opacity:.95; aspect-ratio:1; }
-  .hero-fallback span:nth-child(1) { width:48%; top:26%; left:6%; background:radial-gradient(circle at 34% 25%,#838587 0,#404143 30%,#08090a 76%); box-shadow:0 15px 35px #0008; }
-  .hero-fallback span:nth-child(2) { width:53%; top:15%; left:36%; background:radial-gradient(circle at 25% 17%,#fff 0,transparent 17%),radial-gradient(ellipse at 64% 73%,#bfc2c5 0,transparent 24%),radial-gradient(circle at 47% 45%,#131517 30%,#717375 82%,#111 98%); box-shadow:inset 0 0 15px #fff5; }
-  .hero-fallback span:nth-child(3) { width:36%; top:51%; left:27%; background:radial-gradient(circle at 30% 24%,#a9aaac 0,#515254 40%,#101112 85%); }
-  .hero-fallback span:nth-child(4) { width:24%; top:51%; left:66%; background:radial-gradient(circle at 25% 20%,#fff 0,transparent 20%),radial-gradient(circle at 74% 80%,#d4d4d4 0,transparent 26%),radial-gradient(circle at 50% 50%,#141516 35%,#66686b 86%,#070809); }
+  .hero-fallback span { position:absolute; border-radius:50%; aspect-ratio:1; }
+  .hero-fallback span:nth-child(1) { width:24vmax; top:30%; left:42%; background:radial-gradient(circle,#ffffff 0%,#eeeeee 76%,#cbcbcb 100%); box-shadow:0 0 70px 24px #ffffff33; }
+  .hero-fallback span:nth-child(2) { width:44vmax; top:-24%; left:-13%; background:radial-gradient(circle at 88% 84%,#6b6b6b,#111 55%,#090909 80%); }
+  .hero-fallback span:nth-child(3) { width:35vmax; top:-24%; left:35%; background:radial-gradient(circle at 55% 97%,#a3a3a3,#292929 52%,#101010 82%); }
+  .hero-fallback span:nth-child(4) { width:45vmax; top:6%; right:-20%; background:radial-gradient(circle at 0% 46%,#808080,#222 45%,#0c0c0c 78%); }
+  .hero-fallback span:nth-child(5) { width:38vmax; bottom:-31%; left:-6%; background:radial-gradient(circle at 84% 9%,#6e6e6e,#1b1b1b 52%,#080808 80%); }
+  .hero-fallback span:nth-child(6) { width:37vmax; bottom:-35%; left:32%; background:radial-gradient(circle at 45% 0%,#8e8e8e,#1e1e1e 52%,#090909 81%); }
+  .hero-fallback span:nth-child(7) { width:40vmax; bottom:-27%; right:-17%; background:radial-gradient(circle at 5% 0%,#777,#1f1f1f 48%,#0c0c0c 85%); }
   @media (max-width: 760px) {
     .hero-shell { height:120svh; }
     .hero-stage { min-height:560px; }
-    .hero-art { inset: 4% -12% 36% -12%; }
-    .hero-stage::after { background: linear-gradient(0deg, #0a0b0c 0%, #0a0b0cdd 20%, transparent 60%); }
+    .hero-art { inset: 0; }
+    .hero-stage::after { background: linear-gradient(0deg, rgba(5,5,5,.96) 0%, rgba(5,5,5,.55) 28%, transparent 65%); }
     .hero-copy { width:100%; padding: 0 24px 4rem; }
     h1 { max-width:13ch; font-size: clamp(3rem, 11vw, 5.75rem); margin-bottom:1.6rem; }
     .hero-identity { margin-bottom: .85rem; }
     .hero-cta { gap:1.4rem; padding:.5rem .6rem .5rem 1.05rem; }
     .hero-hint { bottom:1.4rem; right:24px; font-size:.68rem; }
-    .hero-fallback { width:min(58%,420px); }
+    .hero-fallback { width:100%; }
   }
   @media (pointer:coarse) { .desktop-hint { display:none; } .touch-hint { display:inline; } }
   @media (prefers-reduced-motion: reduce) {
