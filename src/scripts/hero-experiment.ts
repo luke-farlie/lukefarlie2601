@@ -43,7 +43,7 @@ function loopPoint(kind:Kind,u:number){
 }
 function sweptLoop(kind:Kind,quality:'high'|'low'){
   const v=vec(),t=vec(),binormal=vec(),normal=vec(),p=vec()
-  return parametric(quality==='high'?112:40,quality==='high'?32:13,(u,a)=>{
+  return parametric(quality==='high'?112:72,quality==='high'?32:24,(u,a)=>{
     p.copy(loopPoint(kind,u));t.copy(loopPoint(kind,u+.003)).sub(loopPoint(kind,u-.003)).normalize()
     normal.set(p.x,p.y,0).normalize();binormal.crossVectors(t,normal).normalize()
     normal.crossVectors(binormal,t).normalize()
@@ -54,7 +54,7 @@ function sweptLoop(kind:Kind,quality:'high'|'low'){
   })
 }
 function model(kind:Kind,quality:'high'|'low'){
-  const high=quality==='high',s=high?64:24
+  const high=quality==='high',s=high?64:38
   if(kind==='ripple'||kind==='chrome'||kind==='knot')return sweptLoop(kind,quality)
   if(kind==='ribbon'){
     const g=new RoundedBoxGeometry(1.42,2.55,.43,high?8:3,.20),p=g.getAttribute('position'),n=g.getAttribute('normal')
@@ -88,7 +88,7 @@ function model(kind:Kind,quality:'high'|'low'){
     }
     g.computeVertexNormals();return g
   }
-  const g=new THREE.SphereGeometry(1,s,high?44:18),p=g.getAttribute('position')
+  const g=new THREE.SphereGeometry(1,s,high?44:30),p=g.getAttribute('position')
   for(let i=0;i<p.count;i++){
     let x=p.getX(i),y=p.getY(i),z=p.getZ(i)
     if(kind==='blob'){
@@ -208,7 +208,7 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
   const simulate=createPhysics(pieces)
   const cursor=vec(),cursorVelocity=vec(),target=vec(),previous=vec()
   let active=false,initialCursor=false,kick=0
-  const cameraZ=()=>11.5/Math.min(1,art.clientWidth/Math.max(1,art.clientHeight)*.99)-(reduced.matches?0:scroll*.35)
+  const cameraZ=()=>10.7/Math.min(1,art.clientWidth/Math.max(1,art.clientHeight)*.99)-(reduced.matches?0:scroll*.35)
   const pointer=(event:PointerEvent)=>{
     if(reduced.matches)return
     const r=art.getBoundingClientRect(),u=(event.clientX-r.left)/r.width*2-1,v=1-(event.clientY-r.top)/r.height*2
@@ -380,67 +380,99 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   if(!ctx)return ()=>{}
   art.append(canvas)
   const pieces=createPieces(),geometries=new Map<Kind,THREE.BufferGeometry>()
-  type Body={
-    piece:Piece;geometry:THREE.BufferGeometry;matrix:THREE.Matrix4;
-    px:Float32Array;py:Float32Array;pz:Float32Array
-    sx:Float32Array;sy:Float32Array;nx:Float32Array;ny:Float32Array;nz:Float32Array
-  }
+  type Body={piece:Piece;geometry:THREE.BufferGeometry;matrix:THREE.Matrix4;sx:Float32Array;sy:Float32Array;depth:Float32Array;red:Float32Array;green:Float32Array;blue:Float32Array;alpha:Float32Array}
   const bodies:Body[]=pieces.map(piece=>{
     let geometry=geometries.get(piece.kind)
     if(!geometry){geometry=model(piece.kind,'low');geometries.set(piece.kind,geometry)}
-    const n=geometry.getAttribute('position').count,arr=()=>new Float32Array(n)
-    return {piece,geometry,matrix:new THREE.Matrix4(),px:arr(),py:arr(),pz:arr(),sx:arr(),sy:arr(),nx:arr(),ny:arr(),nz:arr()}
+    const count=geometry.getAttribute('position').count,arr=()=>new Float32Array(count)
+    return {piece,geometry,matrix:new THREE.Matrix4(),sx:arr(),sy:arr(),depth:arr(),red:arr(),green:arr(),blue:arr(),alpha:arr()}
   })
-  type Face={body:Body;a:number;b:number;c:number;z:number;r:number;g:number;bcol:number}
-  const faces:Face[]=[]
-  const p=new THREE.Vector3(),n=new THREE.Vector3()
-  let w=1,h=1
-  const soft=(v:number,c:number,r:number)=>Math.exp(-Math.pow((v-c)/r,4))
+  const p=vec(),n=vec(),v=vec(),local=vec()
+  let w=1,h=1,buffer=ctx.createImageData(1,1),zbuffer=new Float32Array(1)
+  const soft=(value:number,c:number,r:number)=>Math.exp(-Math.pow((value-c)/r,4))
   function size(){
-    w=art.clientWidth;h=art.clientHeight;if(w<1||h<1)return
-    const ratio=Math.min(devicePixelRatio,1.35)
-    canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);ctx.setTransform(ratio,0,0,ratio,0,0)
+    const cw=art.clientWidth,ch=art.clientHeight;if(!cw||!ch)return
+    // A bounded pixel budget with smooth vertex-lit triangles and a depth buffer.
+    const ratio=Math.min(.92,Math.sqrt(510000/(cw*ch)))
+    w=Math.max(1,Math.round(cw*ratio));h=Math.max(1,Math.round(ch*ratio))
+    canvas.width=w;canvas.height=h;buffer=ctx.createImageData(w,h);zbuffer=new Float32Array(w*h)
+  }
+  function prepare(body:Body,camZ:number){
+    const {piece,geometry,matrix,sx,sy,depth,red,green,blue,alpha}=body
+    const focal=h/(2*Math.tan(39*Math.PI/360)),ox=w*.5,oy=h*.5
+    matrix.makeRotationFromQuaternion(piece.rotation)
+    const pos=geometry.getAttribute('position'),normal=geometry.getAttribute('normal')
+    for(let i=0;i<pos.count;i++){
+      local.fromBufferAttribute(pos,i)
+      p.copy(local).multiplyScalar(piece.scale).applyMatrix4(matrix).add(piece.position)
+      n.fromBufferAttribute(normal,i).transformDirection(matrix)
+      v.set(-p.x,-p.y,camZ-p.z).normalize()
+      const inverse=1/Math.max(.2,camZ-p.z)
+      depth[i]=inverse;sx[i]=ox+p.x*focal*inverse;sy[i]=oy-p.y*focal*inverse
+      const facing=clamp(n.dot(v),0,1),N=n.x,M=n.y,L=n.z
+      const lit=clamp(N*-.42+M*.71+L*.56,0,1),fill=clamp(N*.64+M*.12+L*.60,0,1)
+      const rim=clamp(N*.12+M*.60-L*.78,0,1)
+      const rx=2*facing*N-v.x,ry=2*facing*M-v.y,rz=2*facing*L-v.z
+      const gloss=piece.finish==='metal'?.99:piece.finish==='glass'?.84:piece.finish==='ceramic'?.40:.21
+      const spec=clamp((soft(rx,-.46,.58)*soft(ry,.56,.32)*.72+soft(rx,.76,.24)*soft(ry,.1,.85)*.42+soft(ry,-.65,.17)*soft(rz,.45,1.1)*.30+Math.pow(1-facing,3)*.19)*gloss,0,.95)
+      let ao=1
+      for(const other of pieces){
+        if(other===piece||other.finish==='glass')continue
+        const dx=other.position.x-p.x,dy=other.position.y-p.y,dz=other.position.z-p.z,d=Math.hypot(dx,dy,dz)
+        if(d<other.radius+1.2){
+          const gap=Math.max(0,d-other.radius*.72),direct=Math.max(0,(N*dx+M*dy+L*dz)/(d||1))
+          ao*=1-.30*Math.exp(-gap*gap*2.8)*direct
+        }
+      }
+      let brightness=(.32+lit*.63+fill*.17+rim*.13)*Math.max(.47,ao)
+      if(piece.finish==='metal')brightness*=.72
+      if(piece.finish==='wood'){
+        const angle=Math.atan2(local.z,local.x),grain=.92+.10*Math.pow(.5+.5*Math.sin(angle*31+Math.sin(local.y*9+angle)*.9),5)
+        brightness*=grain
+      }
+      const ch=(col:number)=>clamp(col*brightness+spec*(1-col*.43),0,1)*255
+      red[i]=ch(piece.rgb[0]);green[i]=ch(piece.rgb[1]);blue[i]=ch(piece.rgb[2])
+      alpha[i]=piece.finish==='glass'?clamp(.29+Math.pow(1-facing,2)*.53+spec*.36,.27,.92):1
+    }
+  }
+  function drawBody(body:Body,glass=false){
+    const {geometry,sx,sy,depth,red,green,blue,alpha}=body
+    const index=geometry.getIndex(),length=index?index.count:geometry.getAttribute('position').count,data=buffer.data
+    for(let i=0;i<length;i+=3){
+      const a=index?index.getX(i):i,b=index?index.getX(i+1):i+1,c=index?index.getX(i+2):i+2
+      const ax=sx[a],ay=sy[a],bx=sx[b],by=sy[b],cx=sx[c],cy=sy[c]
+      const area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
+      if(area>=-.001)continue
+      const invArea=1/area
+      const minX=Math.max(0,Math.floor(Math.min(ax,bx,cx))),maxX=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx)))
+      const minY=Math.max(0,Math.floor(Math.min(ay,by,cy))),maxY=Math.min(h-1,Math.ceil(Math.max(ay,by,cy)))
+      if(minX>maxX||minY>maxY)continue
+      // Incremental barycentric interpolation across the triangle.
+      const dA=(by-cy)*invArea,dB=(cy-ay)*invArea
+      for(let y=minY;y<=maxY;y++){
+        let u=((bx-(minX+.5))*(cy-(y+.5))-(by-(y+.5))*(cx-(minX+.5)))*invArea
+        let v=((cx-(minX+.5))*(ay-(y+.5))-(cy-(y+.5))*(ax-(minX+.5)))*invArea
+        let px=y*w+minX
+        for(let x=minX;x<=maxX;x++,px++,u+=dA,v+=dB){
+          const t=1-u-v;if(u<-.0005||v<-.0005||t<-.0005)continue
+          const z=u*depth[a]+v*depth[b]+t*depth[c]
+          if(z<=zbuffer[px])continue
+          zbuffer[px]=z
+          const k=px*4,r=u*red[a]+v*red[b]+t*red[c],g=u*green[a]+v*green[b]+t*green[c],bl=u*blue[a]+v*blue[b]+t*blue[c]
+          if(glass){
+            const al=u*alpha[a]+v*alpha[b]+t*alpha[c],old=data[k+3]/255,newA=al+old*(1-al),mix=old*(1-al)
+            data[k]=(r*al+data[k]*mix)/newA;data[k+1]=(g*al+data[k+1]*mix)/newA;data[k+2]=(bl*al+data[k+2]*mix)/newA;data[k+3]=newA*255
+          }else{data[k]=r;data[k+1]=g;data[k+2]=bl;data[k+3]=255}
+        }
+      }
+    }
   }
   function draw(progress:number,time:number,camZ:number){
-    const focal=h/(2*Math.tan(39*Math.PI/360)),ox=w*.5,oy=h*.5
-    ctx.clearRect(0,0,w,h);faces.length=0
-    for(const body of bodies){
-      const {piece,geometry,matrix,px,py,pz,sx,sy,nx,ny,nz}=body
-      matrix.makeRotationFromQuaternion(piece.rotation)
-      const pos=geometry.getAttribute('position'),normal=geometry.getAttribute('normal')
-      for(let i=0;i<pos.count;i++){
-        p.fromBufferAttribute(pos,i).multiplyScalar(piece.scale).applyMatrix4(matrix).add(piece.position)
-        n.fromBufferAttribute(normal,i).transformDirection(matrix)
-        px[i]=p.x;py[i]=p.y;pz[i]=p.z;nx[i]=n.x;ny[i]=n.y;nz[i]=n.z
-        const k=focal/(camZ-p.z);sx[i]=ox+p.x*k;sy[i]=oy-p.y*k
-      }
-      const idx=geometry.getIndex(),length=idx?idx.count:pos.count
-      for(let i=0;i<length;i+=3){
-        const a=idx?idx.getX(i):i,b=idx?idx.getX(i+1):i+1,c=idx?idx.getX(i+2):i+2
-        const X=-(px[a]+px[b]+px[c])/3,Y=-(py[a]+py[b]+py[c])/3,Z=(pz[a]+pz[b]+pz[c])/3
-        let N=(nx[a]+nx[b]+nx[c])/3,M=(ny[a]+ny[b]+ny[c])/3,L=(nz[a]+nz[b]+nz[c])/3
-        const nl=Math.hypot(N,M,L)||1;N/=nl;M/=nl;L/=nl
-        const vl=Math.hypot(X,Y,camZ-Z)||1,VX=X/vl,VY=Y/vl,VZ=(camZ-Z)/vl
-        const facing=N*VX+M*VY+L*VZ;if(facing<=0)continue
-        const lit=clamp(N*-.43+M*.71+L*.54,0,1)
-        const fill=clamp(N*.62+M*.10+L*.61,0,1)
-        const rx=2*facing*N-VX,ry=2*facing*M-VY,rz=2*facing*L-VZ
-        const gloss=piece.finish==='metal'?.88:piece.finish==='glass'?.75:piece.finish==='ceramic'?.42:.20
-        const spec=clamp((soft(rx,-.48,.62)*soft(ry,.55,.35)*.68+soft(rx,.76,.27)*soft(ry,.1,.85)*.40+soft(ry,-.65,.17)*soft(rz,.45,1.1)*.35+Math.pow(1-facing,3)*.16)*gloss,0,.91)
-        let occlusion=1
-        for(const other of pieces){if(other===piece||other.finish==='glass')continue;const dx=other.position.x+X,dy=other.position.y+Y,dz=other.position.z-Z,d=Math.hypot(dx,dy,dz);if(d<other.radius+1.2){const gap=Math.max(0,d-other.radius*.72),direct=Math.max(0,(N*dx+M*dy+L*dz)/(d||1));occlusion*=1-.26*Math.exp(-gap*gap*2.8)*direct}}
-        const brightness=(.38+lit*.57+fill*.16+.07*(M*.5+.5))*Math.max(.60,occlusion)
-        const channel=(v:number)=>Math.round(clamp(v*brightness+spec*(1-v*.49),0,1)*255)
-        faces.push({body,a,b,c,z:Z,r:channel(piece.rgb[0]),g:channel(piece.rgb[1]),bcol:channel(piece.rgb[2])})
-      }
-    }
-    faces.sort((a,b)=>a.z-b.z)
-    ctx.lineWidth=.48
-    for(const f of faces){
-      const {sx,sy}=f.body
-      ctx.fillStyle='rgb('+f.r+','+f.g+','+f.bcol+')';ctx.strokeStyle=ctx.fillStyle
-      ctx.beginPath();ctx.moveTo(sx[f.a],sy[f.a]);ctx.lineTo(sx[f.b],sy[f.b]);ctx.lineTo(sx[f.c],sy[f.c]);ctx.closePath();ctx.fill();ctx.stroke()
-    }
+    buffer.data.fill(0);zbuffer.fill(0)
+    for(const body of bodies)prepare(body,camZ)
+    for(const body of bodies)if(body.piece.finish!=='glass')drawBody(body)
+    for(const body of bodies)if(body.piece.finish==='glass')drawBody(body,true)
+    ctx.putImageData(buffer,0,0)
   }
   const stop=createMotion(art,stage,shell,pieces,draw,size,true)
   art.dataset.ready='';art.dataset.engine='canvas2d'
