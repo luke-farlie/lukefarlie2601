@@ -1,8 +1,8 @@
 ---
 import { imageUrl, srcset, type MediaItem } from '../lib/sanity'
 
-interface Props { item: MediaItem; eager?: boolean }
-const { item, eager = false } = Astro.props
+interface Props { item: MediaItem; eager?: boolean; wide?: boolean }
+const { item, eager = false, wide = false } = Astro.props
 const WIDTHS = [480, 960, 1440, 2400]
 ---
 <figure>
@@ -27,7 +27,7 @@ const WIDTHS = [480, 960, 1440, 2400]
       class="h-auto w-full bg-base-200"
       src={imageUrl(item, 1440)}
       srcset={srcset(item, WIDTHS)}
-      sizes="(min-width: 1200px) 1152px, 100vw"
+      sizes={wide ? "(min-width: 640px) calc(100vw - 40px), calc(100vw - 32px)" : "(min-width: 1200px) 1152px, 100vw"}
       width={item.width}
       height={item.height}
       alt={item.alt ?? ''}
