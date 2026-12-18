@@ -246,7 +246,9 @@ function studioEnvironment(renderer: THREE.WebGLRenderer) {
   panel(5,.65,[0,-5,3],[2.4,2.45,2.6])
   panel(1.2,6,[-5,0,-2],[1.55,1.75,2.15])
   panel(3.8,2.5,[3,4,-5],[3.15,3.6,4])
-  panel(2,2,[4,-2,-3],[.9,.77,.68])
+  panel(2,2,[4,-2,-3],[.9,.9,.9])
+  panel(5.2,3.6,[-2,1.5,-6],[2.6,2.6,2.6])
+  panel(1.7,3.6,[2.4,-1.5,-5.5],[1.9,1.9,1.9])
   const pmrem=new THREE.PMREMGenerator(renderer)
   const target=pmrem.fromScene(studio,.015)
   for(const mesh of panels){mesh.geometry.dispose();mesh.material.dispose()}
@@ -301,7 +303,7 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
 type Softbox={nx:number;ny:number;nz:number;ux:number;uy:number;uz:number;vx:number;vy:number;vz:number;halfW:number;halfH:number;strength:number}
 function softboxes(){
   const entries:[number,number,number,number,number,number][]=[
-    [-4,5,4,7,5,3.6],[5.2,1,3,1.7,6.8,3.7],[0,-5,3,5,.65,1.8],[-5,0,-2,1.2,6,1.3],[3,4,-5,3.8,2.5,3.0],[4,-2,-3,2,2,.8]
+    [-4,5,4,7,5,3.6],[5.2,1,3,1.7,6.8,3.7],[0,-5,3,5,.65,1.8],[-5,0,-2,1.2,6,1.3],[3,4,-5,3.8,2.5,3.0],[4,-2,-3,2,2,.8],[-2,1.5,-6,5.2,3.6,2.6],[2.4,-1.5,-5.5,1.7,3.6,1.9]
   ]
   return entries.map(([x,y,z,w,h,strength]):Softbox=>{
     const normal=vec(x,y,z),len=normal.length();normal.normalize()
@@ -332,7 +334,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
       const dot=x*p.nx+y*p.ny+z*p.nz
       if(dot<=.05)continue
       const u=Math.abs(x*p.ux+y*p.uy+z*p.uz)/(dot*p.halfW),v=Math.abs(x*p.vx+y*p.vy+z*p.vz)/(dot*p.halfH)
-      const t=clamp((1-Math.max(u,v))*12,0,1);light+=p.strength*t*t*(3-2*t)
+      const t=clamp((1-Math.max(u,v))*8,0,1);light+=p.strength*t*t*(3-2*t)
     }
     return light
   }
@@ -358,13 +360,19 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     const px=x+dx*nearest,py=y+dy*nearest,pz=z+dz*nearest,inv=1/radius[hit]
     const nx=(px-cx[hit])*inv,ny=(py-cy[hit])*inv,nz=(pz-cz[hit])*inv
     if(!glass[hit])return matte(hit,nx,ny,nz,px,py,pz)
-    // Secondary glass surfaces receive a second reflection, combined with transmitted studio light.
-    const cos=clamp(-(dx*nx+dy*ny+dz*nz),0,1),f=.04+.96*Math.pow(1-cos,5)
-    return env(dx+2*cos*nx,dy+2*cos*ny,dz+2*cos*nz)*f+env(dx,dy,dz)*(1-f)*.86
+    // A secondary marble bends the ray again, creating layered lens reflections.
+    const cos=clamp(-(dx*nx+dy*ny+dz*nz),0,1),f=.04+.96*Math.pow(1-cos,5),eta=1/1.49
+    const k=Math.sqrt(Math.max(0,1-eta*eta*(1-cos*cos))),b=eta*cos-k
+    const ix=dx*eta+b*nx,iy=dy*eta+b*ny,iz=dz*eta+b*nz,travel=-2*radius[hit]*(ix*nx+iy*ny+iz*nz)
+    const ex=(px+ix*travel-cx[hit])/radius[hit],ey=(py+iy*travel-cy[hit])/radius[hit],ez=(pz+iz*travel-cz[hit])/radius[hit]
+    const c2=clamp(ix*ex+iy*ey+iz*ez,0,1),q=1-1.49*1.49*(1-c2*c2),m=Math.sqrt(Math.max(0,q))-1.49*c2
+    const rear=env(1.49*ix+m*ex,1.49*iy+m*ey,1.49*iz+m*ez)
+    return env(dx+2*cos*nx,dy+2*cos*ny,dz+2*cos*nz)*f+rear*(1-f)*.90
   }
   function optical(i:number,px:number,py:number,pz:number,nx:number,ny:number,nz:number,dx:number,dy:number,dz:number){
     const cos=clamp(-(dx*nx+dy*ny+dz*nz),0,1),f=.039+.961*Math.pow(1-cos,5)
-    const reflection=env(dx+2*cos*nx,dy+2*cos*ny,dz+2*cos*nz)
+    const rx=dx+2*cos*nx,ry=dy+2*cos*ny,rz=dz+2*cos*nz
+    const reflection=cos<.65?through(px+rx*.004,py+ry*.004,pz+rz*.004,rx,ry,rz,i):env(rx,ry,rz)
     const eta=1/1.49,k=Math.sqrt(Math.max(0,1-eta*eta*(1-cos*cos))),b=eta*cos-k
     const ix=dx*eta+b*nx,iy=dy*eta+b*ny,iz=dz*eta+b*nz
     const travel=-2*radius[i]*(ix*nx+iy*ny+iz*nz)
