@@ -89,11 +89,11 @@ function createSound(shell:HTMLElement){
     if(now-last<.115||energy<.30)return
     last=now
     const glass=a.finish==='glass'||b?.finish==='glass',metal=a.finish==='chrome'||b?.finish==='chrome',r=Math.min(a.radius,b?.radius??a.radius)
-    const note=clamp(Math.floor((.87-r)*13)+(glass?3:metal?1:-1),0,scale.length-1),fundamental=scale[note]
-    const amp=clamp(energy*.022,.009,.075),duration=glass?.90:metal?.72:.52
+    const note=clamp(Math.round((1.90-r)*8)+(glass?3:metal?2:0)+Math.floor(a.phase/TAU*3),0,scale.length-1),fundamental=scale[note]
+    const amp=clamp(energy*.020,.009,.070),duration=glass?1.2:metal?1.0:.82
     const pan=context.createStereoPanner(),out=context.createGain();pan.pan.value=clamp(a.position.x/4,-.78,.78)
     out.gain.value=amp;out.connect(pan);pan.connect(master)
-    const partials=glass?[[1,1],[2,.29],[3,.09],[4.02,.035]]:metal?[[1,1],[1.5,.19],[2,.12]]:[[1,1],[2,.10]]
+    const partials=glass?[[1,1],[2,.29],[3,.09],[4.02,.035]]:metal?[[1,1],[1.5,.16],[2,.12]]:[[1,1],[1.5,.055],[2,.12]]
     for(const [ratio,level] of partials){
       const osc=context.createOscillator(),env=context.createGain();osc.type='sine'
       osc.frequency.setValueAtTime(fundamental*ratio,now);osc.frequency.exponentialRampToValueAtTime(fundamental*ratio*(glass?.997:.975),now+duration)
@@ -127,7 +127,7 @@ function createPhysics(pieces:Piece[],onImpact:Impact){
     if(vn>=0)return
     aCross.crossVectors(ra,normal);bCross.crossVectors(rb,normal)
     const denominator=sum+aCross.lengthSq()*a.invInertia+bCross.lengthSq()*(b?.invInertia??0)
-    const j=-(1+(b ? .30 : .44))*vn/Math.max(.1,denominator)
+    const j=-(1+(b ? .57 : .72))*vn/Math.max(.1,denominator)
     if(interacting&&-vn>.32)onImpact(a,b,clamp(-vn*.85,0,3.5))
     imp.copy(normal).multiplyScalar(j)
     tangent.copy(rel).addScaledVector(normal,-vn)
@@ -136,15 +136,26 @@ function createPhysics(pieces:Piece[],onImpact:Impact){
     torque.crossVectors(ra,imp);a.spin.addScaledVector(torque,-a.invInertia)
     if(b){b.velocity.addScaledVector(imp,b.invMass);torque.crossVectors(rb,imp);b.spin.addScaledVector(torque,b.invInertia)}
   }
-  const attract=vec()
-  return (dt:number,elapsed:number,scroll:number,cursor:THREE.Vector3|null,cursorVelocity:THREE.Vector3|null)=>{
+  const attract=vec(),wake=vec(),swirl=vec()
+  return (dt:number,elapsed:number,scroll:number,cursor:THREE.Vector3|null,cursorVelocity:THREE.Vector3|null,charge=0)=>{
     interacting=!!cursor
     for(const p of pieces){
       // A central spatial attractor plus a gentle home bias, not a fixed grid spring.
-      attract.copy(p.home).multiplyScalar(1+scroll*.055).sub(p.position).multiplyScalar(p.finish==='emitter'?3.0:1.7)
+      attract.copy(p.home).multiplyScalar(1+scroll*.055).sub(p.position).multiplyScalar(p.finish==='emitter'?3.8:1.26)
       attract.addScaledVector(p.position,-.025)
       attract.y+=Math.sin(elapsed*.68+p.phase)*.12;attract.x+=Math.cos(elapsed*.53+p.phase)*.10
-      p.velocity.addScaledVector(attract,dt).multiplyScalar(Math.exp(-dt*1.5))
+      if(cursor&&cursorVelocity&&p.finish!=='emitter'){
+        wake.copy(p.position).sub(cursor)
+        const distance=wake.length(),reach=p.radius+2.1
+        if(distance<reach&&distance>.05){
+          const weight=(1-distance/reach)**2,speed=cursorVelocity.length()
+          wake.multiplyScalar(1/distance)
+          attract.addScaledVector(wake,weight*(Math.min(10,speed)*1.1+charge*31))
+          attract.addScaledVector(cursorVelocity,weight*1.45)
+          swirl.crossVectors(wake,cursorVelocity);p.spin.addScaledVector(swirl,weight*dt*1.65)
+        }
+      }
+      p.velocity.addScaledVector(attract,dt).multiplyScalar(Math.exp(-dt*1.15))
       p.velocity.clampLength(0,8);p.position.addScaledVector(p.velocity,dt)
       p.spin.x+=Math.sin(p.phase+elapsed*.4)*dt*.055;p.spin.y+=Math.cos(p.phase+elapsed*.3)*dt*.06
       p.spin.multiplyScalar(Math.exp(-dt*.55)).clampLength(0,5)
@@ -161,112 +172,148 @@ function createPhysics(pieces:Piece[],onImpact:Impact){
       }
       if(cursor)for(const p of pieces){
         if(p.finish==='emitter')continue;
-        if(p.position.distanceToSquared(cursor)>(p.radius+1.30)**2)continue
-        for(const s of p.proxies)hit(p,null,s.world,cursor,s.radius+.65,cursorVelocity)
+        if(p.position.distanceToSquared(cursor)>(p.radius+1.50)**2)continue
+        for(const s of p.proxies)hit(p,null,s.world,cursor,s.radius+.78+charge*.42,cursorVelocity)
       }
     }
   }
 }
-function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces:Piece[],draw:(scroll:number,time:number,camZ:number)=>void,size:()=>void,lowPower=false){
-  const audio=createSound(shell)
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+type View={rotation:THREE.Quaternion;inverse:THREE.Quaternion;u:number;v:number;activity:number;pulse:number}
+function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces:Piece[],draw:(scroll:number,time:number,camZ:number,view:View)=>void,size:()=>void,lowPower=false){
+  const audio=createSound(shell),reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let scroll=0,elapsed=0,last=0,frame=0,disposed=false,visible=true,accum=0,lastDraw=0
   const simulate=createPhysics(pieces,audio.impact)
-  const cursor=vec(),cursorVelocity=vec(),target=vec(),previous=vec()
-  let active=false,initialCursor=false,kick=0
+  const cursor=vec(),cursorVelocity=vec(),target=vec(),previous=vec(),ray=vec(),rotated=vec(),cameraOrigin=vec()
+  const angles=new THREE.Euler(0,0,0,'YXZ')
+  const view:View={rotation:new THREE.Quaternion(),inverse:new THREE.Quaternion(),u:0,v:0,activity:0,pulse:0}
+  let active=false,initialCursor=false,kick=0,u=0,v=0,tiltX=0,tiltY=0,tiltZ=0,depth=1.15,pressed=false,dragId=-1
   const cameraZ=()=>8.0+(art.clientWidth/art.clientHeight<.8?.55:0)-(reduced.matches?0:scroll*.30)
+  // Find the first surface under the pointer, and keep the virtual collider in
+  // that depth plane. Camera tilt is inverted before feeding it to the solver.
+  function aim(dt:number){
+    const cam=cameraZ(),aspect=art.clientWidth/Math.max(1,art.clientHeight)
+    ray.set(u*aspect*.3541186,v*.3541186,-1).normalize();cameraOrigin.set(0,0,cam)
+    let near=100,wanted=1.15
+    for(const p of pieces){
+      if(p.finish==='emitter')continue
+      rotated.copy(p.position).applyQuaternion(view.rotation)
+      const ox=-rotated.x,oy=-rotated.y,oz=cam-rotated.z,b=ray.x*ox+ray.y*oy+ray.z*oz,c=ox*ox+oy*oy+oz*oz-(p.radius+.16)**2,disc=b*b-c
+      if(disc<0)continue;const t=-b-Math.sqrt(disc)
+      if(t>.0&&t<near){near=t;wanted=rotated.z+.22}
+    }
+    depth+= (clamp(wanted,-1.25,2.55)-depth)*(1-Math.exp(-dt*12))
+    const halfH=(cam-depth)*.3541186
+    target.set(u*halfH*aspect,v*halfH,depth-.37*kick).applyQuaternion(view.inverse)
+  }
   const pointer=(event:PointerEvent)=>{
     if(reduced.matches)return
-    const r=art.getBoundingClientRect(),u=(event.clientX-r.left)/r.width*2-1,v=1-(event.clientY-r.top)/r.height*2
+    const r=art.getBoundingClientRect();u=(event.clientX-r.left)/r.width*2-1;v=1-(event.clientY-r.top)/r.height*2
     if(Math.abs(u)>1.05||Math.abs(v)>1.05){reset();return}
-    const halfH=(cameraZ()-1.05)*Math.tan(39*Math.PI/360)
-    target.set(u*halfH*r.width/r.height,v*halfH,1.05)
-    if(!active){cursor.copy(target);previous.copy(target);initialCursor=true}
-    active=true;if(event.type==='pointerdown')kick=1
+    if(!active){aim(1);cursor.copy(target);previous.copy(target);initialCursor=true}
+    active=true
+    if(event.type==='pointerdown'&&!(event.target instanceof Element&&event.target.closest('a,button'))){pressed=true;dragId=event.pointerId;kick=1;view.pulse=1;try{stage.setPointerCapture(event.pointerId)}catch{}}
   }
-  const reset=()=>{active=false;initialCursor=false;cursorVelocity.set(0,0,0);kick=0}
+  const up=(event:PointerEvent)=>{if(event.pointerId===dragId){pressed=false;dragId=-1;try{stage.releasePointerCapture(event.pointerId)}catch{};if(event.pointerType!=='mouse')reset()}}
+  const reset=()=>{active=false;pressed=false;initialCursor=false;cursorVelocity.set(0,0,0);kick=0;u=0;v=0}
   const onScroll=()=>{
     scroll=clamp(-shell.getBoundingClientRect().top/Math.max(1,shell.offsetHeight-stage.offsetHeight),0,1)
     shell.style.setProperty('--hero-scroll',reduced.matches?'0':String(scroll))
   }
-  // Let the contact solver settle the art-directed starting pose before revealing the canvas.
   for(let i=0;i<72;i++)simulate(1/90,0,0,null,null)
-  const render=()=>draw(reduced.matches?0:scroll,reduced.matches?0:elapsed,cameraZ())
+  const render=()=>draw(reduced.matches?0:scroll,reduced.matches?0:elapsed,cameraZ(),view)
   const tick=(now:number)=>{
     if(disposed||!visible||document.hidden||reduced.matches){frame=0;return}
-    const dt=last?Math.min(lowPower?.105:.055,(now-last)/1000):0;last=now;accum+=dt
+    const dt=last?Math.min(lowPower?.115:.055,(now-last)/1000):0;last=now;accum+=dt
     const step=1/90
     while(accum>=step){
+      const ease=1-Math.exp(-step*5.7)
+      tiltX+=(v*.105-tiltX)*ease;tiltY+=(u*.155-tiltY)*ease;tiltZ+=(u*.028-tiltZ)*ease
+      view.rotation.setFromEuler(angles.set(tiltX,tiltY,tiltZ,'YXZ'));view.inverse.copy(view.rotation).invert()
+      view.u+=((active?u:0)-view.u)*ease;view.v+=((active?v:0)-view.v)*ease
       if(active){
-        previous.copy(cursor);cursor.lerp(target,initialCursor?1:Math.min(1,step*21));initialCursor=false
-        cursor.z=1.05-kick*.85;cursorVelocity.copy(cursor).sub(previous).multiplyScalar(1/step).clampLength(0,16)
+        aim(step);previous.copy(cursor);cursor.lerp(target,initialCursor?1:Math.min(1,step*19));initialCursor=false
+        cursorVelocity.copy(cursor).sub(previous).multiplyScalar(1/step).clampLength(0,20)
       }
-      elapsed+=step;simulate(step,elapsed,scroll,active?cursor:null,active?cursorVelocity:null)
-      kick*=Math.exp(-step*6);accum-=step
+      const energy=active?clamp(cursorVelocity.length()/14+(pressed?.18:0),0,1):0
+      view.activity+=(energy-view.activity)*(1-Math.exp(-step*4))
+      view.pulse=Math.max(view.pulse*Math.exp(-step*2.2),view.activity*.32)
+      elapsed+=step;simulate(step,elapsed,scroll,active?cursor:null,active?cursorVelocity:null,kick+(pressed?.18:0))
+      kick*=Math.exp(-step*3.7);accum-=step
     }
     if(!lowPower||now-lastDraw>=38){lastDraw=now;render()}frame=requestAnimationFrame(tick)
   }
   const toggle=()=>{
     if(frame)cancelAnimationFrame(frame);frame=0;last=0;accum=0
-    if(reduced.matches){reset();for(const p of pieces){p.velocity.set(0,0,0);p.spin.set(0,0,0)}}
+    if(reduced.matches){
+      reset();tiltX=tiltY=tiltZ=0;view.rotation.identity();view.inverse.identity();view.u=view.v=view.activity=view.pulse=0
+      for(const p of pieces){p.velocity.set(0,0,0);p.spin.set(0,0,0)}
+    }
     if(visible&&!disposed){render();if(!document.hidden&&!reduced.matches)frame=requestAnimationFrame(tick)}
   }
   const resize=()=>{size();render()}
   const ro=new ResizeObserver(resize);ro.observe(art)
   const observer=new IntersectionObserver(entries=>{visible=entries.some(e=>e.isIntersecting);toggle()});observer.observe(stage)
   stage.addEventListener('pointermove',pointer,{passive:true});stage.addEventListener('pointerdown',pointer,{passive:true})
-  stage.addEventListener('pointerleave',reset);stage.addEventListener('pointercancel',reset)
+  stage.addEventListener('pointerup',up,{passive:true});stage.addEventListener('pointerleave',reset);stage.addEventListener('pointercancel',reset)
   window.addEventListener('scroll',onScroll,{passive:true});document.addEventListener('visibilitychange',toggle);reduced.addEventListener('change',toggle)
   onScroll();resize();toggle()
   return ()=>{
     disposed=true;audio.dispose();if(frame)cancelAnimationFrame(frame);ro.disconnect();observer.disconnect()
-    stage.removeEventListener('pointermove',pointer);stage.removeEventListener('pointerdown',pointer);stage.removeEventListener('pointerleave',reset);stage.removeEventListener('pointercancel',reset)
+    stage.removeEventListener('pointermove',pointer);stage.removeEventListener('pointerdown',pointer);stage.removeEventListener('pointerup',up);stage.removeEventListener('pointerleave',reset);stage.removeEventListener('pointercancel',reset)
     window.removeEventListener('scroll',onScroll);document.removeEventListener('visibilitychange',toggle);reduced.removeEventListener('change',toggle)
   }
 }
-
-
-/** Sparse suspended dust and a restrained lens bloom. Drawn at display resolution,
- * with world-space depth so nearer spheres can mask the drifting motes. */
+/** A layered volume of dust. Motes live in world space, obey the camera tilt,
+ * disappear behind surfaces and catch the core light. A pointer wake gently
+ * scatters the near dust without turning the scene into a particle explosion. */
 function atmosphere(art:HTMLElement,pieces:Piece[]){
   const canvas=document.createElement('canvas');canvas.className='hero-atmosphere';canvas.setAttribute('aria-hidden','true')
   const ctx=canvas.getContext('2d');art.append(canvas)
-  const random=seedRandom(92631)
-  const dust=Array.from({length:155},()=>({x:(random()-.5)*13.7,y:(random()-.5)*8.5,z:.2+random()*5.1,r:.5+random()*1.55,phase:random()*TAU,drift:.11+random()*.18,a:.23+random()*.60}))
-  let w=1,h=1,dpr=1
-  function size(){
-    w=Math.max(1,art.clientWidth);h=Math.max(1,art.clientHeight);dpr=Math.min(devicePixelRatio||1,1.75)
-    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)
+  const random=seedRandom(92631),point=vec(),corePoint=vec()
+  const dust=Array.from({length:336},(_,i)=>{
+    const layer=i<150?0:i<303?1:2
+    return {x:(random()-.5)*13.7,y:(random()-.5)*8.6,z:layer===0?-1+random()*3.4:layer===1?2.3+random()*2.45:4.7+random()*.95,
+      r:layer===2?1.2+random()*2.2:.35+random()*1.22,phase:random()*TAU,drift:.12+random()*.20,a:layer===2?.13+random()*.24:.28+random()*.65,layer,wx:0,wy:0}
+  })
+  const makeSprite=(soft:boolean)=>{
+    const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d')!
+    const grd=g.createRadialGradient(32,32,0,32,32,30)
+    grd.addColorStop(0,'rgba(255,255,255,1)');grd.addColorStop(soft?.24:.11,'rgba(255,255,255,.77)');grd.addColorStop(soft?.46:.33,'rgba(255,255,255,.25)');grd.addColorStop(1,'rgba(255,255,255,0)')
+    g.fillStyle=grd;g.fillRect(0,0,64,64);return c
   }
-  function draw(time:number,camZ:number){
+  const pin=makeSprite(false),bokeh=makeSprite(true)
+  let w=1,h=1,dpr=1,last=0
+  function size(){w=Math.max(1,art.clientWidth);h=Math.max(1,art.clientHeight);dpr=Math.min(devicePixelRatio||1,1.75);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
+  function draw(time:number,camZ:number,view:View){
     if(!ctx)return
+    const dt=clamp(time-last,0,.12);last=time
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h)
-    const f=h/(2*Math.tan(39*Math.PI/360)),core=pieces[0],c=core.position
+    const f=h/(2*Math.tan(39*Math.PI/360)),core=pieces[0],c=corePoint.copy(core.position).applyQuaternion(view.rotation)
     const x0=w*.5+c.x*f/(camZ-c.z),y0=h*.5-c.y*f/(camZ-c.z),r0=core.radius*f/(camZ-c.z)
-    // Broad, barely visible glare around the light itself. This is optical bloom
-    // rather than a second light source.
     ctx.globalCompositeOperation='screen'
-    const bloom=ctx.createRadialGradient(x0,y0,r0*.32,x0,y0,r0*2.33)
-    bloom.addColorStop(0,'rgba(255,255,255,.13)');bloom.addColorStop(.29,'rgba(255,255,255,.07)');bloom.addColorStop(.55,'rgba(214,214,214,.022)');bloom.addColorStop(1,'rgba(180,180,180,0)')
+    const bloom=ctx.createRadialGradient(x0,y0,r0*.30,x0,y0,r0*(2.4+view.pulse*.3))
+    bloom.addColorStop(0,'rgba(255,255,255,'+(.16+view.pulse*.065)+')');bloom.addColorStop(.29,'rgba(255,255,255,.086)');bloom.addColorStop(.61,'rgba(214,214,214,.018)');bloom.addColorStop(1,'rgba(180,180,180,0)')
     ctx.fillStyle=bloom;ctx.fillRect(0,0,w,h)
-    const spheres=pieces.map(p=>{const d=camZ-p.position.z;return {x:w*.5+p.position.x*f/d,y:h*.5-p.position.y*f/d,r:p.radius*f/Math.sqrt(Math.max(.1,d*d-p.radius*p.radius)),z:p.position.z,rad:p.radius}})
+    const spheres=pieces.map(p=>{point.copy(p.position).applyQuaternion(view.rotation);const d=camZ-point.z;return {x:w*.5+point.x*f/d,y:h*.5-point.y*f/d,r:p.radius*f/Math.sqrt(Math.max(.1,d*d-p.radius*p.radius)),z:point.z,rad:p.radius}})
+    const cursorX=(view.u+1)*w*.5,cursorY=(1-view.v)*h*.5
     for(const p of dust){
-      const z=p.z,xx=p.x+Math.sin(time*p.drift+p.phase)*.35,yy=((p.y+time*.055+4.25)%8.5)-4.25+Math.cos(time*.11+p.phase)*.16,d=camZ-z
-      if(d<1)continue
-      const x=w*.5+xx*f/d,y=h*.5-yy*f/d
-      if(x<0||y<0||x>w||y>h)continue
+      const worldX=p.x+Math.sin(time*p.drift+p.phase)*.43,worldY=((p.y+time*.063+4.3)%8.6)-4.3+Math.cos(time*.13+p.phase)*.23
+      point.set(worldX,worldY,p.z).applyQuaternion(view.rotation)
+      const z=point.z,d=camZ-z;if(d<.95)continue
+      let x=w*.5+point.x*f/d,y=h*.5-point.y*f/d
+      const ex=x-cursorX,ey=y-cursorY,rr=Math.hypot(ex,ey),influence=Math.max(0,1-rr/(h*.31))
+      if(rr>1&&view.activity>.01){p.wx+=(ex/rr*.8-ey/rr*.36)*influence*view.activity*dt*145;p.wy+=(ey/rr*.8+ex/rr*.36)*influence*view.activity*dt*145}
+      p.wx*=Math.exp(-dt*2.0);p.wy*=Math.exp(-dt*2.0);x+=p.wx;y+=p.wy
+      if(x<-16||y<-16||x>w+16||y>h+16)continue
       let occluded=false
-      for(const s of spheres){const nx=(x-s.x)/s.r,ny=(y-s.y)/s.r,q=nx*nx+ny*ny;if(q<1&&z<s.z+s.rad*Math.sqrt(1-q)){occluded=true;break}}
+      for(const q of spheres){const nx=(x-q.x)/q.r,ny=(y-q.y)/q.r,rs=nx*nx+ny*ny;if(rs<1&&z<q.z+q.rad*Math.sqrt(1-rs)){occluded=true;break}}
       if(occluded)continue
-      const distance=Math.hypot(xx-c.x,yy-c.y,z-c.z)
-      const light=.24+.76*Math.exp(-distance*.19),twinkle=.83+.17*Math.sin(time*.42+p.phase)
-      const alpha=p.a*light*twinkle
-      const r=p.r*(h/800)*Math.max(.65,3.4/d)*(z>3.6?1.9:1)
-      const g=ctx.createRadialGradient(x,y,0,x,y,r*2.7)
-      g.addColorStop(0,'rgba(255,255,255,'+alpha+')');g.addColorStop(.28,'rgba(238,238,238,'+alpha*.68+')');g.addColorStop(1,'rgba(200,200,200,0)')
-      ctx.fillStyle=g;ctx.fillRect(x-r*2.7,y-r*2.7,r*5.4,r*5.4)
+      const distance=Math.hypot(point.x-c.x,point.y-c.y,z-c.z),light=.26+.74*Math.exp(-distance*.18),twinkle=.79+.21*Math.sin(time*.61+p.phase)
+      const alpha=clamp(p.a*light*twinkle*(1+view.pulse*.28),0,.95)
+      const r=p.r*(h/800)*Math.max(.72,3.6/d)*(p.layer===2?2.3:1),sprite=p.layer===2||p.layer===0?bokeh:pin
+      ctx.globalAlpha=alpha;ctx.drawImage(sprite,x-r*2.5,y-r*2.5,r*5,r*5)
     }
-    ctx.globalCompositeOperation='source-over'
+    ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
   }
   return {size,draw,dispose:()=>canvas.remove()}
 }
@@ -280,24 +327,26 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   renderer.outputColorSpace=THREE.SRGBColorSpace;art.append(renderer.domElement)
   const pieces=createPieces(),count=pieces.length,scene=new THREE.Scene(),camera=new THREE.Camera()
   const dust=atmosphere(art,pieces)
-  const uniforms={uSphere:{value:pieces.map(()=>new THREE.Vector4())},uMat:{value:pieces.map(p=>new THREE.Vector2(p.finish==='chrome'?1:0,p.rgb[0]))},uCameraZ:{value:8},uAspect:{value:1},uResolution:{value:new THREE.Vector2(1,1)},uQuality:{value:1}}
+  const uniforms={uSphere:{value:pieces.map(()=>new THREE.Vector4())},uTexRot:{value:pieces.map(()=>new THREE.Vector4())},uPulse:{value:0},uMat:{value:pieces.map(p=>new THREE.Vector2(p.finish==='chrome'?1:0,p.rgb[0]))},uCameraZ:{value:8},uAspect:{value:1},uResolution:{value:new THREE.Vector2(1,1)},uQuality:{value:1}}
   const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}'
   const fragmentShader=[
     '#define N '+count,
-    'varying vec2 vUv;uniform vec4 uSphere[N];uniform vec2 uMat[N];uniform float uCameraZ,uAspect,uQuality;uniform vec2 uResolution;',
+    'varying vec2 vUv;uniform vec4 uSphere[N],uTexRot[N];uniform vec2 uMat[N];uniform float uCameraZ,uAspect,uQuality,uPulse;uniform vec2 uResolution;',
     'struct Hit{float t;int i;vec3 p;vec3 n;};',
     'Hit intersectField(vec3 o,vec3 d){float best=100.;int id=-1;for(int j=0;j<N;j++){vec4 s=uSphere[j];vec3 oc=o-s.xyz;float b=dot(d,oc),c=dot(oc,oc)-s.w*s.w,disc=b*b-c;if(disc<0.)continue;float t=-b-sqrt(disc);if(t>.001&&t<best){id=j;best=t;}}vec3 p=o+d*best;vec3 n=id<0?vec3(0.):normalize(p-uSphere[max(id,0)].xyz);return Hit(best,id,p,n);}',
     'float grain(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}',
-    'float mottled(vec3 n){return .65*sin(n.x*22.+sin(n.y*18.)*1.8)*sin(n.z*20.+n.y*11.)+.35*sin(n.x*63.+n.y*49.+sin(n.z*40.));}',
+    'vec3 rotateQ(vec4 q, vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}',
+    'vec4 noiseGrad(vec3 p){vec3 i=floor(p),f=fract(p),u=f*f*(3.-2.*f),du=6.*f*(1.-f);float a=grain(i),b=grain(i+vec3(1.,0.,0.)),c=grain(i+vec3(0.,1.,0.)),d=grain(i+vec3(1.,1.,0.)),e=grain(i+vec3(0.,0.,1.)),g=grain(i+vec3(1.,0.,1.)),k=grain(i+vec3(0.,1.,1.)),m=grain(i+vec3(1.,1.,1.));float x0=mix(a,b,u.x),x1=mix(c,d,u.x),x2=mix(e,g,u.x),x3=mix(k,m,u.x);float y0=mix(x0,x1,u.y),y1=mix(x2,x3,u.y);return vec4(mix(y0,y1,u.z),du.x*mix(mix(b-a,d-c,u.y),mix(g-e,m-k,u.y),u.z),du.y*mix(x1-x0,x3-x2,u.z),du.z*(y1-y0));}',
     'float shading(Hit h,vec3 d){if(h.i<0)return .002;vec3 n=h.n;vec3 delta=uSphere[0].xyz-h.p;float dist=length(delta);vec3 lightDir=delta/max(.001,dist);float radius=uSphere[0].w;',
-    'float tex=mottled(n);float g=grain(floor(n*650.));',
-    'if(h.i==0){float limb=pow(max(0.,dot(n,-d)),.55);return 2.65+.75*limb+.08*tex;}',
-    'float nd=dot(n,lightDir),angular=clamp(radius/dist,.10,.94);float diffuse=max(0.,.5*(nd+sqrt(nd*nd+angular*angular))-.055);',
-    'float gap=max(0.,dist-radius),falloff=4.4/(1.+gap*gap*1.35);float visibility=1.,ao=1.;',
+    'vec4 texQ=uTexRot[h.i];vec3 local=rotateQ(texQ,n);vec3 seed=vec3(float(h.i)*3.17,17.,9.);vec4 detail=noiseGrad(local*34.+seed);float broad=noiseGrad(local*6.3+seed).x;float fine=grain(floor(local*420.+seed));',
+    'if(h.i==0){float limb=pow(max(0.,dot(n,-d)),.55);return 1.94+.95*limb+.62*broad+.29*detail.x+.38*uPulse;}',
+    'vec3 bump=rotateQ(vec4(-texQ.xyz,texQ.w),detail.yzw);vec3 textured=normalize(n+(bump-n*dot(bump,n))*mix(.10,.05,uMat[h.i].x));',
+    'float nd=dot(textured,lightDir),angular=clamp(radius/dist,.10,.94);float diffuse=max(0.,.5*(nd+sqrt(nd*nd+angular*angular))-.055);',
+    'float gap=max(0.,dist-radius),falloff=(4.4+.64*uPulse)/(1.+gap*gap*1.35);float visibility=1.,ao=1.;',
     'for(int j=1;j<N;j++){if(j==h.i)continue;vec4 s=uSphere[j];vec3 v=s.xyz-h.p;float t=dot(v,lightDir),dl=length(v);if(dl<s.w+.56){float dir=max(0.,dot(n,v/max(dl,.001)));float near=max(0.,dl-s.w);ao*=1.-.38*dir*exp(-near*near*12.);}if(t>.06&&t<dist-radius*.70){float side=length(v-lightDir*t);float pen=.18+radius*t/dist*.70;float block=1.-smoothstep(s.w-pen,s.w+pen,side);visibility*=1.-.62*block;}}',
-    'vec3 halfDir=normalize(lightDir-d);float spec=pow(max(0.,dot(n,halfDir)),mix(8.,24.,uMat[h.i].x))*falloff*mix(.040,.19,uMat[h.i].x);',
+    'vec3 halfDir=normalize(lightDir-d);float spec=pow(max(0.,dot(textured,halfDir)),mix(8.,24.,uMat[h.i].x))*falloff*mix(.040,.19,uMat[h.i].x);',
     'float ambient=.005+.018*max(0.,n.y*.45+n.z*.55);float base=uMat[h.i].y;float lit=(base*base*(ambient+diffuse*falloff*visibility)+spec*visibility)*max(.30,ao);',
-    'return max(.001,lit*(1.+.018*tex+.075*(g-.5)));}',
+    'return max(.001,lit*(.89+.23*broad+.12*(detail.x-.5)+.115*(fine-.5)));}',
     'vec3 ray(vec2 uv){return normalize(vec3(uv.x*uAspect*.3541186,uv.y*.3541186,-1.));}',
     'float tone(float l){return sqrt(clamp(1.-exp(-l*1.13),0.,1.));}',
     'float sampleRay(vec3 o,vec3 d){Hit h=intersectField(o,d);return shading(h,d);}',
@@ -309,16 +358,17 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const material=new THREE.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthWrite:false,depthTest:false})
   const geometry=new THREE.PlaneGeometry(2,2);const quad=new THREE.Mesh(geometry,material);quad.frustumCulled=false;scene.add(quad)
   renderer.debug.onShaderError=()=>{throw new Error('Luminous field shader compilation failed')}
+  const vp=vec(),textureRotation=new THREE.Quaternion()
   let quality=1.0,lastFrame=0,average=17,lastAdjust=0,goal=1.0,cssW=1,cssH=1
   function applySize(){renderer.setPixelRatio(quality);renderer.setSize(cssW,cssH,false);uniforms.uAspect.value=cssW/cssH;uniforms.uResolution.value.set(renderer.domElement.width,renderer.domElement.height);uniforms.uQuality.value=quality>=1.05?1:quality>=.82?.66:.35}
   const size=()=>{cssW=Math.max(1,art.clientWidth);cssH=Math.max(1,art.clientHeight);goal=Math.min(Math.max(1.35,devicePixelRatio),1.75,Math.sqrt(2250000/(cssW*cssH)));quality=Math.min(goal,Math.max(1.0,Math.min(1.35,devicePixelRatio)));applySize();dust.size()}
-  const draw=(progress:number,time:number,camZ:number)=>{
+  const draw=(progress:number,time:number,camZ:number,view:View)=>{
     const now=performance.now()
     if(lastFrame&&now-lastFrame<250)average=average*.93+(now-lastFrame)*.07
     lastFrame=now
     if(now-lastAdjust>1400){const before=quality;if(average>42)quality=Math.max(.72,quality*.88);else if(average<25)quality=Math.min(goal,quality+.1);if(Math.abs(quality-before)>.02)applySize();lastAdjust=now}
-    uniforms.uCameraZ.value=camZ;for(let i=0;i<pieces.length;i++){const p=pieces[i];uniforms.uSphere.value[i].set(p.position.x,p.position.y,p.position.z,p.radius)}
-    renderer.render(scene,camera);dust.draw(time,camZ)
+    uniforms.uCameraZ.value=camZ;uniforms.uPulse.value=view.pulse;for(let i=0;i<pieces.length;i++){const p=pieces[i];vp.copy(p.position).applyQuaternion(view.rotation);uniforms.uSphere.value[i].set(vp.x,vp.y,vp.z,p.radius);textureRotation.copy(p.rotation).premultiply(view.rotation).invert();uniforms.uTexRot.value[i].set(textureRotation.x,textureRotation.y,textureRotation.z,textureRotation.w)}
+    renderer.render(scene,camera);dust.draw(time,camZ,view)
   }
   const stop=createMotion(art,stage,shell,pieces,draw,size)
   art.dataset.ready='';art.dataset.engine='webgl'
@@ -335,6 +385,17 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const pieces=createPieces(),dust=atmosphere(art,pieces),n=pieces.length,radius=pieces.map(p=>p.radius),r2=radius.map(r=>r*r),base=pieces.map(p=>p.rgb[0]*p.rgb[0]),satin=pieces.map(p=>p.finish==='chrome'?1:0)
   const cx=new Float32Array(n),cy=new Float32Array(n),cz=new Float32Array(n)
   const neighbours:number[][]=pieces.map(()=>[])
+  const texMatrices=pieces.map(()=>new Float32Array(9)),vp=vec(),tq=new THREE.Quaternion(),tm=new THREE.Matrix4();let pulse=0
+  const random=seedRandom(14497),noiseGrid=Float32Array.from({length:64*64*64},()=>random())
+  let gradX=0,gradY=0,gradZ=0
+  function noise(x:number,y:number,z:number,gradient=false){
+    const ix=Math.floor(x),iy=Math.floor(y),iz=Math.floor(z),fx=x-ix,fy=y-iy,fz=z-iz,ux=fx*fx*(3-2*fx),uy=fy*fy*(3-2*fy),uz=fz*fz*(3-2*fz)
+    const x0=ix&63,x1=(ix+1)&63,y0=(iy&63)*64,y1=((iy+1)&63)*64,z0=(iz&63)*4096,z1=((iz+1)&63)*4096
+    const a=noiseGrid[x0+y0+z0],b=noiseGrid[x1+y0+z0],c=noiseGrid[x0+y1+z0],d=noiseGrid[x1+y1+z0],e=noiseGrid[x0+y0+z1],g=noiseGrid[x1+y0+z1],k=noiseGrid[x0+y1+z1],m=noiseGrid[x1+y1+z1]
+    const h0=a+(b-a)*ux,h1=c+(d-c)*ux,h2=e+(g-e)*ux,h3=k+(m-k)*ux,j0=h0+(h1-h0)*uy,j1=h2+(h3-h2)*uy
+    if(gradient){const gx0=(b-a)+(d-c-b+a)*uy,gx1=(g-e)+(m-k-g+e)*uy;gradX=6*fx*(1-fx)*(gx0+(gx1-gx0)*uz);gradY=6*fy*(1-fy)*(h1-h0+(h3-h2-h1+h0)*uz);gradZ=6*fz*(1-fz)*(j1-j0)}
+    return j0+(j1-j0)*uz
+  }
   let w=1,h=1,focal=1,image=ctx.createImageData(1,1),depth=new Float32Array(1),owner=new Int16Array(1),rayX=new Float32Array(1),rayY=new Float32Array(1),rayZ=new Float32Array(1),snapshot=new Uint8ClampedArray(4)
   let lastRender=-1000,lastQuality=0,settled=true
   function size(high=settled){
@@ -348,11 +409,15 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const tone=(l:number)=>255*Math.sqrt(clamp(1-Math.exp(-Math.max(.001,l)*1.13),0,1))
   const smooth=(a:number,b:number,x:number)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
   function shade(i:number,px:number,py:number,pz:number,nx:number,ny:number,nz:number,dx:number,dy:number,dz:number){
-    const tex=.65*Math.sin(nx*22+Math.sin(ny*18)*1.8)*Math.sin(nz*20+ny*11)+.35*Math.sin(nx*63+ny*49+Math.sin(nz*40))
-    if(i===0){const limb=Math.pow(Math.max(0,-(nx*dx+ny*dy+nz*dz)),.55);return 2.65+.75*limb+.08*tex}
+    const mat=texMatrices[i],tx=mat[0]*nx+mat[1]*ny+mat[2]*nz,ty=mat[3]*nx+mat[4]*ny+mat[5]*nz,tz=mat[6]*nx+mat[7]*ny+mat[8]*nz,offset=i*3.17
+    const broad=noise(tx*6.3+offset,ty*6.3+17,tz*6.3+9)
+    const detail=noise(tx*34+offset,ty*34+17,tz*34+9,true)
+    if(i===0){const limb=Math.pow(Math.max(0,-(nx*dx+ny*dy+nz*dz)),.55);return 1.94+.95*limb+.62*broad+.29*detail+.38*pulse}
+    const bx=mat[0]*gradX+mat[3]*gradY+mat[6]*gradZ,by=mat[1]*gradX+mat[4]*gradY+mat[7]*gradZ,bz=mat[2]*gradX+mat[5]*gradY+mat[8]*gradZ
+    const proj=nx*bx+ny*by+nz*bz,bump=satin[i]?.05:.1,nnx=nx+(bx-nx*proj)*bump,nny=ny+(by-ny*proj)*bump,nnz=nz+(bz-nz*proj)*bump,ni=1/Math.sqrt(nnx*nnx+nny*nny+nnz*nnz)
     const lx=cx[0]-px,ly=cy[0]-py,lz=cz[0]-pz,dist=Math.sqrt(lx*lx+ly*ly+lz*lz),inv=1/Math.max(.001,dist),ux=lx*inv,uy=ly*inv,uz=lz*inv
-    const nd=nx*ux+ny*uy+nz*uz,angular=clamp(radius[0]*inv,.10,.94),diffuse=Math.max(0,.5*(nd+Math.sqrt(nd*nd+angular*angular))-.055)
-    const gap=Math.max(0,dist-radius[0]),falloff=4.4/(1+gap*gap*1.35)
+    const nd=(nnx*ux+nny*uy+nnz*uz)*ni,angular=clamp(radius[0]*inv,.10,.94),diffuse=Math.max(0,.5*(nd+Math.sqrt(nd*nd+angular*angular))-.055)
+    const gap=Math.max(0,dist-radius[0]),falloff=(4.4+.64*pulse)/(1+gap*gap*1.35)
     let visibility=1,ao=1
     for(const j of neighbours[i]){
       const vx=cx[j]-px,vy=cy[j]-py,vz=cz[j]-pz,d2=vx*vx+vy*vy+vz*vz,t=vx*ux+vy*uy+vz*uz,reach=radius[j]+.56
@@ -360,18 +425,18 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
       if(t>.06&&t<dist-radius[0]*.70){const side=Math.sqrt(Math.max(0,d2-t*t)),pen=.18+radius[0]*t*inv*.70;const block=1-smooth(radius[j]-pen,radius[j]+pen,side);visibility*=1-.62*block}
     }
     const hx=ux-dx,hy=uy-dy,hz=uz-dz,hinv=1/Math.max(.0001,Math.sqrt(hx*hx+hy*hy+hz*hz))
-    const spec=Math.pow(Math.max(0,(nx*hx+ny*hy+nz*hz)*hinv),satin[i]?24:8)*falloff*(satin[i]?.19:.040)
+    const spec=Math.pow(Math.max(0,(nnx*hx+nny*hy+nnz*hz)*hinv*ni),satin[i]?24:8)*falloff*(satin[i]?.19:.040)
     const ambient=.005+.018*Math.max(0,ny*.45+nz*.55),lit=(base[i]*(ambient+diffuse*falloff*visibility)+spec*visibility)*Math.max(.3,ao)
-    let seed=Math.imul(Math.floor(nx*650),73856093)^Math.imul(Math.floor(ny*650),19349663)^Math.imul(Math.floor(nz*650),83492791);seed=Math.imul(seed^(seed>>>15),2246822519)
-    return Math.max(.001,lit*(1+.018*tex+.075*((seed>>>17&255)/255-.5)))
+    let seed=Math.imul(Math.floor(tx*420),73856093)^Math.imul(Math.floor(ty*420),19349663)^Math.imul(Math.floor(tz*420),83492791);seed=Math.imul(seed^(seed>>>15),2246822519)
+    return Math.max(.001,lit*(.89+.23*broad+.12*(detail-.5)+.115*((seed>>>17&255)/255-.5)))
   }
-  function draw(progress:number,time:number,camZ:number){
-    const start=performance.now(),moving=pieces.some(p=>p.velocity.lengthSq()>.21)
+  function draw(progress:number,time:number,camZ:number,view:View){
+    const start=performance.now(),moving=view.activity>.07||pieces.some(p=>p.velocity.lengthSq()>.27);pulse=view.pulse
     if(start-lastQuality>210&&moving===settled){settled=!moving;size(settled);lastQuality=start}
-    if(settled&&start-lastRender<90){dust.draw(time,camZ);return}
+    if(settled&&start-lastRender<82)return
     lastRender=start
     const data=image.data;owner.fill(-1);depth.fill(Infinity)
-    for(let i=0;i<n;i++){const p=pieces[i];cx[i]=p.position.x;cy[i]=p.position.y;cz[i]=p.position.z}
+    for(let i=0;i<n;i++){const p=pieces[i];vp.copy(p.position).applyQuaternion(view.rotation);cx[i]=vp.x;cy[i]=vp.y;cz[i]=vp.z;tq.copy(p.rotation).premultiply(view.rotation).invert();tm.makeRotationFromQuaternion(tq);const e=tm.elements,m=texMatrices[i];m[0]=e[0];m[1]=e[4];m[2]=e[8];m[3]=e[1];m[4]=e[5];m[5]=e[9];m[6]=e[2];m[7]=e[6];m[8]=e[10]}
     for(let i=1;i<n;i++){
       const near=neighbours[i];near.length=0
       const a=pieces[i].position,dist=a.distanceTo(pieces[0].position)
@@ -405,7 +470,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
       const v=snapshot[j]*(1-mix)+(snapshot[(k-offset)*4]+snapshot[(k+offset)*4]+snapshot[(k-w*offset)*4]+snapshot[(k+w*offset)*4])*.25*mix
       data[j]=data[j+1]=data[j+2]=v
     }
-    ctx.putImageData(image,0,0);dust.draw(time,camZ)
+    ctx.putImageData(image,0,0);dust.draw(time,camZ,view)
   }
   const stop=createMotion(art,stage,shell,pieces,draw,size,true)
   art.dataset.ready='';art.dataset.engine='canvas2d'
