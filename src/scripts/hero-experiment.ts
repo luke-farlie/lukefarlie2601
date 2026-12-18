@@ -34,7 +34,7 @@ function parametric(uSteps:number,vSteps:number,point:(u:number,v:number)=>[numb
 }
 function loopPoint(kind:Kind,u:number){
   if(kind==='ripple'){
-    const r=.83+.17*Math.cos(u*5+.4)+.05*Math.sin(u*2)
+    const r=.87+.11*Math.cos(u*5+.4)+.042*Math.sin(u*2)
     return vec(r*Math.cos(u),r*Math.sin(u),.12*Math.sin(u*3+.6))
   }
   if(kind==='chrome')return vec(.92*Math.cos(u),.67*Math.sin(u),.16*Math.sin(u*2))
@@ -47,7 +47,7 @@ function sweptLoop(kind:Kind,quality:'high'|'low'){
     p.copy(loopPoint(kind,u));t.copy(loopPoint(kind,u+.003)).sub(loopPoint(kind,u-.003)).normalize()
     normal.set(p.x,p.y,0).normalize();binormal.crossVectors(t,normal).normalize()
     normal.crossVectors(binormal,t).normalize()
-    const minor=kind==='ripple'?.34+.06*Math.cos(u*5+.4):kind==='chrome'?.13:kind==='knot'?.26:.25
+    const minor=kind==='ripple'?.323+.043*Math.cos(u*5+.4):kind==='chrome'?.13:kind==='knot'?.26:.25
     // The ceramic ripple is fuller in the radial plane; the chrome loop has an oval section.
     v.copy(p).addScaledVector(normal,Math.cos(a)*minor).addScaledVector(binormal,Math.sin(a)*minor*(kind==='chrome'?.76:1.12))
     return [v.x,v.y,v.z]
@@ -261,91 +261,138 @@ function createMotion(art:HTMLElement,stage:HTMLElement,shell:HTMLElement,pieces
 
 function studioEnvironment(renderer: THREE.WebGLRenderer) {
   const studio = new THREE.Scene()
-  studio.background = new THREE.Color(0x242830)
+  studio.background = new THREE.Color(0x171b21)
   const panels: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = []
-  const panel = (w:number, h:number, pos:[number,number,number], color:[number,number,number]) => {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({
-      color: new THREE.Color().setRGB(...color), side: THREE.DoubleSide
+  // Photographic softbox profile: a bright interior feathering into an unlit border.
+  const c=document.createElement('canvas');c.width=128;c.height=128
+  const ctx=c.getContext('2d')!,pixels=ctx.createImageData(128,128)
+  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+    const d=Math.min(x,y,127-x,127-y)/127,edge=clamp(d*16,0,1)
+    const v=Math.round(255*(.82+.18*Math.sin(Math.PI*x/127)*Math.sin(Math.PI*y/127))*edge*edge*(3-2*edge))
+    const i=(y*128+x)*4;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;pixels.data[i+3]=255
+  }
+  ctx.putImageData(pixels,0,0)
+  const diffuser=new THREE.CanvasTexture(c);diffuser.colorSpace=THREE.SRGBColorSpace
+  const panel=(w:number,h:number,pos:[number,number,number],color:[number,number,number])=>{
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({
+      color:new THREE.Color().setRGB(...color),map:diffuser,side:THREE.DoubleSide
     }))
-    mesh.position.set(...pos); mesh.lookAt(0,0,0); studio.add(mesh); panels.push(mesh)
+    mesh.position.set(...pos);mesh.lookAt(0,0,0);studio.add(mesh);panels.push(mesh)
   }
-  // Wide neutral softboxes, thin rim lights and a warm reflective edge.
-  panel(7.8, 6, [-4,5,4], [4.4,4.3,4.2])
-  panel(3.4, 7, [5,1,3], [2.7,2.9,3.3])
-  panel(8, .7, [0,-5,3], [2.7,2.8,2.7])
-  panel(1.5, 7, [-5,0,-2], [1.8,2.1,2.4])
-  panel(5, 3, [3,4,-5], [3.6,4,4.2])
-  panel(2, 3, [4,-2,-3], [1.3,1.12,.88])
-  const pmrem = new THREE.PMREMGenerator(renderer)
-  const target = pmrem.fromScene(studio, .035)
-  for (const mesh of panels) { mesh.geometry.dispose(); mesh.material.dispose() }
-  pmrem.dispose()
-  return target
+  panel(7,5,[-4,5,4],[5.2,5.05,4.85]) // warm key
+  panel(1.7,6.8,[5.2,1,3],[4.1,4.4,4.8]) // crisp vertical strip
+  panel(5,.65,[0,-5,3],[2.4,2.45,2.6])
+  panel(1.2,6,[-5,0,-2],[1.55,1.75,2.15])
+  panel(3.8,2.5,[3,4,-5],[3.15,3.6,4])
+  panel(2,2,[4,-2,-3],[.9,.77,.68])
+  const pmrem=new THREE.PMREMGenerator(renderer)
+  const target=pmrem.fromScene(studio,.015)
+  for(const mesh of panels){mesh.geometry.dispose();mesh.material.dispose()}
+  diffuser.dispose();pmrem.dispose();return target
 }
 
-
-
-
-// Procedural oak-grain texture for the lathed timber element, no downloaded asset.
-function grainTexture(){
-  const width=256,height=512,c=document.createElement('canvas');c.width=width;c.height=height
-  const ctx=c.getContext('2d')!,image=ctx.createImageData(width,height),random=seedRandom(872)
-  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const u=x/width,v=y/height
-    const wave=u*34+.30*Math.sin(v*TAU*2+u*5)+.08*Math.sin(v*TAU*7)
-    const rings=Math.pow(.5+.5*Math.sin(wave*TAU),8)
-    const tone=.85+rings*.13+.06*Math.sin(u*TAU*9)+random()*.035
-    const i=(y*width+x)*4;image.data[i]=Math.round(218*tone);image.data[i+1]=Math.round(171*tone);image.data[i+2]=Math.round(114*tone);image.data[i+3]=255
-  }
-  ctx.putImageData(image,0,0);const result=new THREE.CanvasTexture(c);result.colorSpace=THREE.SRGBColorSpace;result.anisotropy=4
-  return result
-}
-function materialFor(piece:Piece,wood:THREE.Texture){
-  const base={color:piece.color,envMapIntensity:1.15}
+function materialFor(piece:Piece){
+  const base={color:piece.color,envMapIntensity:1.05}
   switch(piece.finish){
-    case 'glass':return new THREE.MeshPhysicalMaterial({...base,metalness:0,roughness:.075,transmission:.90,thickness:.58,ior:1.48,attenuationColor:new THREE.Color(piece.color),attenuationDistance:2.0,clearcoat:.8})
-    case 'metal':return new THREE.MeshPhysicalMaterial({...base,metalness:.98,roughness:.19,clearcoat:.35,clearcoatRoughness:.20,envMapIntensity:1.25})
-    case 'wood':return new THREE.MeshPhysicalMaterial({...base,color:0xf5dfc5,map:wood,roughness:.52,metalness:0,clearcoat:.12})
-    case 'ceramic':return new THREE.MeshPhysicalMaterial({...base,metalness:0,roughness:.32,clearcoat:.38,clearcoatRoughness:.29})
-    default:return new THREE.MeshPhysicalMaterial({...base,metalness:0,roughness:.49,clearcoat:.14,clearcoatRoughness:.48,sheen:.24,sheenColor:new THREE.Color(piece.color),sheenRoughness:.7})
+    case 'glass':return new THREE.MeshPhysicalMaterial({...base,color:0xe3f0f0,metalness:0,roughness:.035,transmission:1,thickness:.85,ior:1.49,attenuationColor:new THREE.Color(0x8cc9cc),attenuationDistance:2.7,clearcoat:.48,clearcoatRoughness:.04,envMapIntensity:1.3})
+    case 'metal':return new THREE.MeshPhysicalMaterial({...base,metalness:1,roughness:piece.kind==='chrome'?.105:.26,clearcoat:piece.kind==='chrome'?.36:.06,clearcoatRoughness:.105,envMapIntensity:1.40})
+    case 'wood':return new THREE.MeshPhysicalMaterial({...base,color:0xd5ac79,roughness:.52,metalness:0,clearcoat:.09,clearcoatRoughness:.44})
+    case 'ceramic':return new THREE.MeshPhysicalMaterial({...base,metalness:0,roughness:piece.kind==='pebble'?.24:.39,clearcoat:piece.kind==='pebble'?.42:.17,clearcoatRoughness:.23,envMapIntensity:.94})
+    default:return new THREE.MeshPhysicalMaterial({...base,metalness:0,roughness:.64,clearcoat:.025,clearcoatRoughness:.58,sheen:.13,sheenColor:new THREE.Color(piece.color),sheenRoughness:.77,envMapIntensity:.86})
   }
 }
-// Analytic screen-independent contact ambient occlusion. Each object's neighbouring
-// bounding occluders darken only indirect lighting; shadow maps add direct contact shadows.
-function contactAO(material:THREE.MeshPhysicalMaterial,count:number){
+
+// Material texture is sampled in local object space, so it sticks to each surface
+// during motion and wraps naturally around the curved and parametric geometry.
+const noiseGLSL = [
+  'float materialHash(vec3 p){p=fract(p*0.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}',
+  'float materialNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);',
+  'return mix(mix(mix(materialHash(i),materialHash(i+vec3(1,0,0)),f.x),mix(materialHash(i+vec3(0,1,0)),materialHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(materialHash(i+vec3(0,0,1)),materialHash(i+vec3(1,0,1)),f.x),mix(materialHash(i+vec3(0,1,1)),materialHash(i+vec3(1,1,1)),f.x),f.y),f.z);}'
+].join('\n')
+function surfaceGLSL(piece:Piece){
+  if(piece.finish==='wood')return [
+    'vec3 lp=vTextureLocal;',
+    'float warp=materialNoise(lp*vec3(3.0,0.38,3.0));',
+    'vec2 crossSection=lp.xz+vec2(0.45,0.18)+vec2(warp-0.5,warp*0.35)*0.095;',
+    'float phase=length(crossSection)*72.0+materialNoise(lp*vec3(16.0,0.5,16.0))*3.0;',
+    'float ring=0.5+0.5*sin(phase);',
+    'float pores=materialNoise(lp*vec3(125.0,4.0,125.0));',
+    'float darkLine=pow(ring,12.0)*0.31+pow(pores,6.0)*0.14;',
+    'float field=materialNoise(lp*vec3(8.0,0.9,7.0));',
+    'diffuseColor.rgb *= vec3(0.94,0.87,0.73)*(0.86+field*0.36-darkLine);',
+    'float surfaceRoughness=0.08*(pores-0.5)+darkLine*0.16; float surfaceHeight=0.0015*(ring-0.5)+0.0010*(pores-0.5);'
+  ].join('\n')
+  if(piece.finish==='metal')return [
+    'vec3 lp=vTextureLocal;',
+    // Fine machining / brushing follows the surface instead of using a flat gray metal.
+    'float brush=materialNoise(lp*vec3(180.0,9.0,180.0));',
+    'float surfaceRoughness=(brush-0.5)*'+(piece.kind==='chrome'?'0.055':'0.23')+';',
+    'float surfaceHeight=(brush-0.5)*'+(piece.kind==='chrome'?'0.00010':'0.00045')+';'
+  ].join('\n')
+  if(piece.finish==='glass')return 'float surfaceRoughness=0.0;float surfaceHeight=0.0;'
+  if(piece.finish==='ceramic')return [
+    'vec3 lp=vTextureLocal;',
+    'float cloud=materialNoise(lp*7.0);',
+    'float grit=materialNoise(lp*128.0);',
+    'float speck=pow(grit,12.0);',
+    'float grainFade=1.0-smoothstep(0.45,1.5,length(fwidth(lp*128.0)));',
+    'diffuseColor.rgb *= (0.94+0.12*cloud)*(1.0-0.21*speck*grainFade);',
+    'float surfaceRoughness=(cloud-0.5)*0.13+(grit-0.5)*0.12*grainFade;',
+    'float surfaceHeight=(grit-0.5)*0.0011*grainFade+speck*0.0006;'
+  ].join('\n')
+  return [
+    'vec3 lp=vTextureLocal;',
+    'float cloud=materialNoise(lp*6.0);',
+    'float micro=materialNoise(lp*105.0);',
+    'float fine=materialNoise(lp*195.0);',
+    'float grainFade=1.0-smoothstep(0.5,1.75,length(fwidth(lp*105.0)));',
+    'diffuseColor.rgb *= (0.965+cloud*0.07)*(0.971+(micro-0.35)*0.08*grainFade);',
+    'float surfaceRoughness=(micro-0.5)*0.13*grainFade+(cloud-0.5)*0.07;',
+    'float surfaceHeight=(micro-0.5)*0.0017*grainFade+(fine-0.5)*0.00035*grainFade;'
+  ].join('\n')
+}
+function contactAO(material:THREE.MeshPhysicalMaterial,count:number,piece:Piece){
   const uniform={value:Array.from({length:count},()=>new THREE.Vector4())}
   material.onBeforeCompile=shader=>{
     shader.uniforms.uOccluders=uniform
-    shader.vertexShader='varying vec3 vAOPosition;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vAOPosition = (modelMatrix * vec4(transformed,1.0)).xyz;')
-    shader.fragmentShader='varying vec3 vAOPosition;\nuniform vec4 uOccluders['+count+'];\n'+shader.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n'+
-      'float contact = 1.0; vec3 wn=inverseTransformDirection(normal,viewMatrix);\n'+
-      'for(int i=0;i<'+count+';i++){vec4 s=uOccluders[i]; if(s.w>0.0){vec3 delta=s.xyz-vAOPosition;float d=length(delta);float gap=max(0.0,d-s.w);float dir=max(0.0,dot(wn,delta/max(d,0.01)));float weight=exp(-gap*gap*2.8)*dir;contact*=1.0-0.32*weight;}}\n'+
-      'reflectedLight.indirectDiffuse *= max(0.42,contact); reflectedLight.indirectSpecular *= max(0.60,contact);')
+    shader.vertexShader='varying vec3 vAOPosition; varying vec3 vTextureLocal;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vAOPosition=(modelMatrix*vec4(transformed,1.0)).xyz;vTextureLocal=transformed;')
+    shader.fragmentShader='varying vec3 vAOPosition; varying vec3 vTextureLocal;\nuniform vec4 uOccluders['+count+'];\n'+noiseGLSL+'\n'+shader.fragmentShader
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+surfaceGLSL(piece))
+    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=clamp(roughnessFactor+surfaceRoughness,0.025,1.0);')
+    if(piece.finish!=='glass'){
+      shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+
+        // Perturb the interpolated surface normal with derivative-based micro relief.
+        'vec3 surfX=dFdx(-vViewPosition),surfY=dFdy(-vViewPosition);vec3 mR1=cross(surfY,normal),mR2=cross(normal,surfX);float mDet=dot(surfX,mR1);vec3 mGrad=sign(mDet)*(dFdx(surfaceHeight)*mR1+dFdy(surfaceHeight)*mR2);normal=normalize(max(abs(mDet),0.0000001)*normal-mGrad);')
+    }
+    shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>','#include <aomap_fragment>\n'+
+      'float contact=1.0;vec3 wn=inverseTransformDirection(normal,viewMatrix);\n'+
+      'for(int i=0;i<'+count+';i++){vec4 s=uOccluders[i];if(s.w>0.0){vec3 delta=s.xyz-vAOPosition;float d=length(delta);float gap=max(0.0,d-s.w);float dir=max(0.0,dot(wn,delta/max(d,0.01)));float weight=exp(-gap*gap*3.2)*dir;contact*=1.0-0.36*weight;}}\n'+
+      'reflectedLight.indirectDiffuse *= max(0.34,contact);reflectedLight.indirectSpecular *= max(0.58,contact);')
   }
-  material.customProgramCacheKey=()=> 'contact-ao-'+count
+  material.customProgramCacheKey=()=> 'studio-material-v3-'+piece.finish+'-'+piece.kind+'-'+count
   return uniform.value
 }
 function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'})
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.setClearColor(0,0)
-  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.06;renderer.outputColorSpace=THREE.SRGBColorSpace
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;renderer.outputColorSpace=THREE.SRGBColorSpace
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap
   art.append(renderer.domElement)
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(39,1,.1,100)
   const env=studioEnvironment(renderer);scene.environment=env.texture
-  const key=new THREE.DirectionalLight(0xfff1e6,2.6);key.position.set(-4.5,6,7);key.castShadow=true
+  const key=new THREE.DirectionalLight(0xfff2e5,2.25);key.position.set(-4.5,6,7);key.castShadow=true
   key.shadow.mapSize.set(1536,1536);key.shadow.camera.left=-5;key.shadow.camera.right=5;key.shadow.camera.top=5;key.shadow.camera.bottom=-5
   key.shadow.camera.near=.5;key.shadow.camera.far=18;key.shadow.bias=-.0003;key.shadow.normalBias=.025;key.shadow.radius=4
   scene.add(key)
-  const fill=new THREE.DirectionalLight(0xdceafa,.58);fill.position.set(5,1,2);scene.add(fill)
-  const rim=new THREE.DirectionalLight(0xb6d7ff,1.1);rim.position.set(0,4,-5);scene.add(rim)
-  scene.add(new THREE.HemisphereLight(0xe5e9ef,0x332e35,.32))
-  const pieces=createPieces(),geometries=new Map<Kind,THREE.BufferGeometry>(),wood=grainTexture()
+  const fill=new THREE.DirectionalLight(0xdceafa,.38);fill.position.set(5,1,2);scene.add(fill)
+  const rim=new THREE.DirectionalLight(0xb6d7ff,.87);rim.position.set(0,4,-5);scene.add(rim)
+  scene.add(new THREE.HemisphereLight(0xe5e9ef,0x332e35,.18))
+  const pieces=createPieces(),geometries=new Map<Kind,THREE.BufferGeometry>()
   const materials:THREE.MeshPhysicalMaterial[]=[],occluders:THREE.Vector4[][]=[]
   const meshes=pieces.map(piece=>{
     let geometry=geometries.get(piece.kind)
     if(!geometry){geometry=model(piece.kind,'high');geometries.set(piece.kind,geometry)}
-    const material=materialFor(piece,wood);materials.push(material);occluders.push(contactAO(material,pieces.length))
+    const material=materialFor(piece);materials.push(material);occluders.push(contactAO(material,pieces.length,piece))
     const mesh=new THREE.Mesh(geometry,material);mesh.scale.setScalar(piece.scale)
     mesh.castShadow=piece.finish!=='glass';mesh.receiveShadow=piece.finish!=='glass';scene.add(mesh);return mesh
   })
@@ -370,7 +417,7 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const lost=()=>{if(stopped)return;stop();art.removeAttribute('data-ready')}
   renderer.domElement.addEventListener('webglcontextlost',lost)
   return ()=>{
-    stopped=true;stop();for(const g of geometries.values())g.dispose();for(const m of materials)m.dispose();wood.dispose();env.dispose();key.shadow.dispose()
+    stopped=true;stop();for(const g of geometries.values())g.dispose();for(const m of materials)m.dispose();env.dispose();key.shadow.dispose()
     renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.dispose();renderer.domElement.remove()
     art.removeAttribute('data-ready');art.removeAttribute('data-engine')
   }
@@ -380,12 +427,12 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   if(!ctx)return ()=>{}
   art.append(canvas)
   const pieces=createPieces(),geometries=new Map<Kind,THREE.BufferGeometry>()
-  type Body={piece:Piece;geometry:THREE.BufferGeometry;matrix:THREE.Matrix4;sx:Float32Array;sy:Float32Array;depth:Float32Array;red:Float32Array;green:Float32Array;blue:Float32Array;alpha:Float32Array}
+  type Body={piece:Piece;geometry:THREE.BufferGeometry;matrix:THREE.Matrix4;sx:Float32Array;sy:Float32Array;depth:Float32Array;red:Float32Array;green:Float32Array;blue:Float32Array;alpha:Float32Array;lx:Float32Array;ly:Float32Array;lz:Float32Array}
   const bodies:Body[]=pieces.map(piece=>{
     let geometry=geometries.get(piece.kind)
     if(!geometry){geometry=model(piece.kind,'low');geometries.set(piece.kind,geometry)}
     const count=geometry.getAttribute('position').count,arr=()=>new Float32Array(count)
-    return {piece,geometry,matrix:new THREE.Matrix4(),sx:arr(),sy:arr(),depth:arr(),red:arr(),green:arr(),blue:arr(),alpha:arr()}
+    return {piece,geometry,matrix:new THREE.Matrix4(),sx:arr(),sy:arr(),depth:arr(),red:arr(),green:arr(),blue:arr(),alpha:arr(),lx:arr(),ly:arr(),lz:arr()}
   })
   const p=vec(),n=vec(),v=vec(),local=vec()
   let w=1,h=1,buffer=ctx.createImageData(1,1),zbuffer=new Float32Array(1)
@@ -393,17 +440,17 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   function size(){
     const cw=art.clientWidth,ch=art.clientHeight;if(!cw||!ch)return
     // A bounded pixel budget with smooth vertex-lit triangles and a depth buffer.
-    const ratio=Math.min(.92,Math.sqrt(510000/(cw*ch)))
+    const ratio=Math.min(1,Math.sqrt(710000/(cw*ch)))
     w=Math.max(1,Math.round(cw*ratio));h=Math.max(1,Math.round(ch*ratio))
     canvas.width=w;canvas.height=h;buffer=ctx.createImageData(w,h);zbuffer=new Float32Array(w*h)
   }
   function prepare(body:Body,camZ:number){
-    const {piece,geometry,matrix,sx,sy,depth,red,green,blue,alpha}=body
+    const {piece,geometry,matrix,sx,sy,depth,red,green,blue,alpha,lx,ly,lz}=body
     const focal=h/(2*Math.tan(39*Math.PI/360)),ox=w*.5,oy=h*.5
     matrix.makeRotationFromQuaternion(piece.rotation)
     const pos=geometry.getAttribute('position'),normal=geometry.getAttribute('normal')
     for(let i=0;i<pos.count;i++){
-      local.fromBufferAttribute(pos,i)
+      local.fromBufferAttribute(pos,i);lx[i]=local.x;ly[i]=local.y;lz[i]=local.z
       p.copy(local).multiplyScalar(piece.scale).applyMatrix4(matrix).add(piece.position)
       n.fromBufferAttribute(normal,i).transformDirection(matrix)
       v.set(-p.x,-p.y,camZ-p.z).normalize()
@@ -413,30 +460,31 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
       const lit=clamp(N*-.42+M*.71+L*.56,0,1),fill=clamp(N*.64+M*.12+L*.60,0,1)
       const rim=clamp(N*.12+M*.60-L*.78,0,1)
       const rx=2*facing*N-v.x,ry=2*facing*M-v.y,rz=2*facing*L-v.z
-      const gloss=piece.finish==='metal'?.99:piece.finish==='glass'?.84:piece.finish==='ceramic'?.40:.21
-      const spec=clamp((soft(rx,-.46,.58)*soft(ry,.56,.32)*.72+soft(rx,.76,.24)*soft(ry,.1,.85)*.42+soft(ry,-.65,.17)*soft(rz,.45,1.1)*.30+Math.pow(1-facing,3)*.19)*gloss,0,.95)
+      const gloss=piece.finish==='metal'?1:piece.finish==='glass'?.92:piece.finish==='ceramic'?.36:.075
+      const keyBox=soft(rx,-.47,.47)*soft(ry,.56,.35),strip=soft(rx,.76,.12)*soft(ry,.1,.80),under=soft(ry,-.65,.11)*soft(rz,.45,.92)
+      const spec=clamp((keyBox*.81+strip*.90+under*.52+Math.pow(1-facing,3)*.21)*gloss,0,1)
       let ao=1
       for(const other of pieces){
         if(other===piece||other.finish==='glass')continue
         const dx=other.position.x-p.x,dy=other.position.y-p.y,dz=other.position.z-p.z,d=Math.hypot(dx,dy,dz)
         if(d<other.radius+1.2){
           const gap=Math.max(0,d-other.radius*.72),direct=Math.max(0,(N*dx+M*dy+L*dz)/(d||1))
-          ao*=1-.30*Math.exp(-gap*gap*2.8)*direct
+          ao*=1-.40*Math.exp(-gap*gap*3.0)*direct
         }
       }
-      let brightness=(.32+lit*.63+fill*.17+rim*.13)*Math.max(.47,ao)
-      if(piece.finish==='metal')brightness*=.72
-      if(piece.finish==='wood'){
-        const angle=Math.atan2(local.z,local.x),grain=.92+.10*Math.pow(.5+.5*Math.sin(angle*31+Math.sin(local.y*9+angle)*.9),5)
-        brightness*=grain
-      }
-      const ch=(col:number)=>clamp(col*brightness+spec*(1-col*.43),0,1)*255
+      const brightness=(.25+lit*.71+fill*.15+rim*.17)*Math.max(.40,ao)
+      const metal=piece.finish==='metal',glass=piece.finish==='glass'
+      // Chrome reflects dark studio walls and high-contrast softboxes, not gray diffuse light.
+      const reflect=clamp(.13+.12*Math.max(0,ry)+spec*.90+under*.17,0,1)*Math.max(.65,Math.sqrt(ao))
+      const ch=(col:number)=>clamp(metal?reflect*(.84+.16*col):col*brightness+spec*(1-col*.22),0,1)*255
       red[i]=ch(piece.rgb[0]);green[i]=ch(piece.rgb[1]);blue[i]=ch(piece.rgb[2])
-      alpha[i]=piece.finish==='glass'?clamp(.29+Math.pow(1-facing,2)*.53+spec*.36,.27,.92):1
+      if(glass){red[i]=Math.min(255,145+spec*110);green[i]=Math.min(255,180+spec*75);blue[i]=Math.min(255,190+spec*65)}
+      alpha[i]=glass?clamp(.12+Math.pow(1-facing,2)*.70+spec*.64,.12,.96):1
     }
   }
   function drawBody(body:Body,glass=false){
-    const {geometry,sx,sy,depth,red,green,blue,alpha}=body
+    const {piece,geometry,sx,sy,depth,red,green,blue,alpha,lx,ly,lz}=body
+    const wood=piece.finish==='wood',metal=piece.finish==='metal',ceramic=piece.finish==='ceramic'
     const index=geometry.getIndex(),length=index?index.count:geometry.getAttribute('position').count,data=buffer.data
     for(let i=0;i<length;i+=3){
       const a=index?index.getX(i):i,b=index?index.getX(i+1):i+1,c=index?index.getX(i+2):i+2
@@ -462,7 +510,21 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
           if(glass){
             const al=u*alpha[a]+v*alpha[b]+t*alpha[c],old=data[k+3]/255,newA=al+old*(1-al),mix=old*(1-al)
             data[k]=(r*al+data[k]*mix)/newA;data[k+1]=(g*al+data[k+1]*mix)/newA;data[k+2]=(bl*al+data[k+2]*mix)/newA;data[k+3]=newA*255
-          }else{data[k]=r;data[k+1]=g;data[k+2]=bl;data[k+3]=255}
+          }else{
+            // Fine surface grain follows the model coordinates, not the screen.
+            const xLocal=u*lx[a]+v*lx[b]+t*lx[c],yLocal=u*ly[a]+v*ly[b]+t*ly[c],zLocal=u*lz[a]+v*lz[b]+t*lz[c]
+            let seed=Math.imul(Math.floor(xLocal*210),73856093)^Math.imul(Math.floor(yLocal*(metal?66:210)),19349663)^Math.imul(Math.floor(zLocal*210),83492791)
+            seed=Math.imul(seed^(seed>>>15),2246822519);const grit=((seed>>>17)&255)/255
+            let modulation=1+(grit-.5)*(metal?.036:ceramic?.105:.077)
+            if(ceramic&&grit>.985)modulation*=.84
+            if(wood){
+              const phase=Math.hypot(xLocal+.44+Math.sin(yLocal*2.2+zLocal*7)*.038,zLocal+.16)*74+Math.sin(zLocal*17+xLocal*11)*1.8
+              const ring=.5+.5*Math.sin(phase),dark=Math.pow(ring,11)*.31
+              modulation=(.93+.105*Math.sin(phase*.41)-dark)*(1+(grit-.5)*.12)
+              data[k]=r*modulation*1.10;data[k+1]=g*modulation*1.01;data[k+2]=bl*modulation*.91
+            }else{data[k]=r*modulation;data[k+1]=g*modulation;data[k+2]=bl*modulation}
+            data[k+3]=255
+          }
         }
       }
     }
