@@ -292,7 +292,7 @@ function atmosphere(art:HTMLElement,pieces:Piece[]){
     const x0=w*.5+c.x*f/(camZ-c.z),y0=h*.5-c.y*f/(camZ-c.z),r0=core.radius*f/(camZ-c.z)
     ctx.globalCompositeOperation='screen'
     const bloom=ctx.createRadialGradient(x0,y0,r0*.30,x0,y0,r0*(2.4+view.pulse*.3))
-    bloom.addColorStop(0,'rgba(255,255,255,'+(.16+view.pulse*.065)+')');bloom.addColorStop(.29,'rgba(255,255,255,.086)');bloom.addColorStop(.61,'rgba(214,214,214,.018)');bloom.addColorStop(1,'rgba(180,180,180,0)')
+    bloom.addColorStop(0,'rgba(255,255,255,'+(.13+view.pulse*.065)+')');bloom.addColorStop(.29,'rgba(255,255,255,.069)');bloom.addColorStop(.61,'rgba(214,214,214,.013)');bloom.addColorStop(1,'rgba(180,180,180,0)')
     ctx.fillStyle=bloom;ctx.fillRect(0,0,w,h)
     const spheres=pieces.map(p=>{point.copy(p.position).applyQuaternion(view.rotation);const d=camZ-point.z;return {x:w*.5+point.x*f/d,y:h*.5-point.y*f/d,r:p.radius*f/Math.sqrt(Math.max(.1,d*d-p.radius*p.radius)),z:point.z,rad:p.radius}})
     const cursorX=(view.u+1)*w*.5,cursorY=(1-view.v)*h*.5
@@ -343,12 +343,12 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     'vec3 textured=n;',
     'float nd=dot(textured,lightDir),angular=clamp(radius/dist*1.16,.13,.98);float diffuse=max(0.,.5*(nd+sqrt(nd*nd+angular*angular))-.027);',
     'float gap=max(0.,dist-radius),falloff=(4.8+.58*uPulse)/(1.+gap*gap*.97);float visibility=1.,ao=1.;',
-    'for(int j=1;j<N;j++){if(j==h.i)continue;vec4 s=uSphere[j];vec3 v=s.xyz-h.p;float t=dot(v,lightDir),dl=length(v);if(dl<s.w+.56){float dir=max(0.,dot(n,v/max(dl,.001)));float near=max(0.,dl-s.w);ao*=1.-.28*dir*exp(-near*near*8.);}if(t>.06&&t<dist-radius*.70){float side=length(v-lightDir*t);float pen=.25+radius*t/dist*.90;float block=1.-smoothstep(s.w-pen,s.w+pen,side);visibility*=1.-.49*block;}}',
+    'for(int j=1;j<N;j++){if(j==h.i)continue;vec4 s=uSphere[j];vec3 v=s.xyz-h.p;float t=dot(v,lightDir),dl=length(v);if(dl<s.w+.56){float dir=max(0.,dot(n,v/max(dl,.001)));float near=max(0.,dl-s.w);ao*=1.-.28*dir*exp(-near*near*8.);}if(t>.06&&t<dist-radius*.70){float side=length(v-lightDir*t);float pen=.25+radius*t/dist*.90;float block=1.-smoothstep(s.w-pen,s.w+pen,side);visibility*=1.-.54*block;}}',
     'vec3 halfDir=normalize(lightDir-d);float spec=pow(max(0.,dot(textured,halfDir)),mix(4.,8.,uMat[h.i].x))*falloff*mix(.022,.050,uMat[h.i].x);',
-    'float ambient=.018+.031*max(0.,n.y*.45+n.z*.55);float base=uMat[h.i].y;float lit=(base*base*(ambient+diffuse*falloff*visibility)+spec*visibility)*max(.30,ao);',
+    'float ambient=.011+.024*max(0.,n.y*.45+n.z*.55);float base=uMat[h.i].y;float lit=(base*base*(ambient+diffuse*falloff*visibility)+spec*visibility)*max(.30,ao);',
     'return max(.001,lit*(.98+.04*broad+.016*(fine-.5)));}',
     'vec3 ray(vec2 uv){return normalize(vec3(uv.x*uAspect*.3541186,uv.y*.3541186,-1.));}',
-    'float tone(float l){return sqrt(clamp(1.-exp(-l*1.13),0.,1.));}',
+    'float tone(float l){return pow(clamp(1.-exp(-l*1.13),0.,1.),.60);}',
     'float sampleRay(vec3 o,vec3 d){Hit h=intersectField(o,d);return shading(h,d);}',
     'void main(){vec2 uv=vUv*2.-1.;vec3 origin=vec3(0.,0.,uCameraZ),direction=ray(uv);Hit h=intersectField(origin,direction);float light=shading(h,direction);float contrast=fwidth(tone(light));',
     'if(contrast>.15&&uQuality>.56){vec2 dp=vec2(.62,.62)/uResolution;light=(light+sampleRay(origin,ray(uv+dp))+sampleRay(origin,ray(uv-dp)))/3.;}',
@@ -422,7 +422,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,px=(x+.5-w*.5)/focal,py=(h*.5-y-.5)/focal,len=Math.hypot(px,py,1);rayX[i]=px/len;rayY[i]=py/len;rayZ[i]=-1/len}
     dust.size();lastRender=-1000
   }
-  const tone=(l:number)=>255*Math.sqrt(clamp(1-Math.exp(-Math.max(.001,l)*1.13),0,1))
+  const tone=(l:number)=>255*Math.pow(clamp(1-Math.exp(-Math.max(.001,l)*1.13),0,1),.60)
   const smooth=(a:number,b:number,x:number)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
   function shade(i:number,px:number,py:number,pz:number,nx:number,ny:number,nz:number,dx:number,dy:number,dz:number){
     const mat=texMatrices[i],tx=mat[0]*nx+mat[1]*ny+mat[2]*nz,ty=mat[3]*nx+mat[4]*ny+mat[5]*nz,tz=mat[6]*nx+mat[7]*ny+mat[8]*nz,offset=i*3.17
@@ -435,11 +435,11 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     for(const j of neighbours[i]){
       const vx=cx[j]-px,vy=cy[j]-py,vz=cz[j]-pz,d2=vx*vx+vy*vy+vz*vz,t=vx*ux+vy*uy+vz*uz,reach=radius[j]+.56
       if(d2<reach*reach){const dl=Math.sqrt(d2),dir=Math.max(0,(nx*vx+ny*vy+nz*vz)/Math.max(.001,dl)),near=Math.max(0,dl-radius[j]);ao*=1-.28*dir*Math.exp(-near*near*8)}
-      if(t>.06&&t<dist-radius[0]*.70){const side=Math.sqrt(Math.max(0,d2-t*t)),pen=.25+radius[0]*t*inv*.90;const block=1-smooth(radius[j]-pen,radius[j]+pen,side);visibility*=1-.49*block}
+      if(t>.06&&t<dist-radius[0]*.70){const side=Math.sqrt(Math.max(0,d2-t*t)),pen=.25+radius[0]*t*inv*.90;const block=1-smooth(radius[j]-pen,radius[j]+pen,side);visibility*=1-.54*block}
     }
     const hx=ux-dx,hy=uy-dy,hz=uz-dz,hinv=1/Math.max(.0001,Math.sqrt(hx*hx+hy*hy+hz*hz))
     const spec=Math.pow(Math.max(0,(nx*hx+ny*hy+nz*hz)*hinv),satin[i]?8:4)*falloff*(satin[i]?.050:.022)
-    const ambient=.018+.031*Math.max(0,ny*.45+nz*.55),lit=(base[i]*(ambient+diffuse*falloff*visibility)+spec*visibility)*Math.max(.3,ao)
+    const ambient=.011+.024*Math.max(0,ny*.45+nz*.55),lit=(base[i]*(ambient+diffuse*falloff*visibility)+spec*visibility)*Math.max(.3,ao)
     let seed=Math.imul(Math.floor(tx*550),73856093)^Math.imul(Math.floor(ty*550),19349663)^Math.imul(Math.floor(tz*550),83492791);seed=Math.imul(seed^(seed>>>15),2246822519)
     return Math.max(.001,lit*(.98+.04*broad+.016*((seed>>>17&255)/255-.5)))
   }
@@ -466,7 +466,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     }
     for(let k=0;k<owner.length;k++){
       const i=owner[k],j=k*4
-      if(i<0){coc[k]=-.35;data[j]=data[j+1]=data[j+2]=12;data[j+3]=255;continue}
+      if(i<0){coc[k]=-.35;data[j]=data[j+1]=data[j+2]=7;data[j+3]=255;continue}
       const d=depth[k],dx=rayX[k],dy=rayY[k],dz=rayZ[k],px=dx*d,py=dy*d,pz=camZ+dz*d,inv=1/radius[i]
       const nx=(px-cx[i])*inv,ny=(py-cy[i])*inv,nz=(pz-cz[i])*inv
       const dzFocus=pz-(cz[0]+radius[0]*.68);coc[k]=i===0?0:clamp(dzFocus*(dzFocus>0?.28:.18),-1,1)
