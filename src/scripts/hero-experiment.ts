@@ -270,10 +270,10 @@ function atmosphere(art:HTMLElement,pieces:Piece[]){
   const canvas=document.createElement('canvas');canvas.className='hero-atmosphere';canvas.setAttribute('aria-hidden','true')
   const ctx=canvas.getContext('2d');art.append(canvas)
   const random=seedRandom(92631),point=vec(),corePoint=vec()
-  const dust=Array.from({length:336},(_,i)=>{
-    const layer=i<150?0:i<303?1:2
-    return {x:(random()-.5)*13.7,y:(random()-.5)*8.6,z:layer===0?-1+random()*3.4:layer===1?2.3+random()*2.45:4.7+random()*.95,
-      r:layer===2?1.2+random()*2.2:.35+random()*1.22,phase:random()*TAU,drift:.12+random()*.20,a:layer===2?.13+random()*.24:.28+random()*.65,layer,wx:0,wy:0}
+  const dust=Array.from({length:252},(_,i)=>{
+    const layer=i<95?0:i<230?1:2
+    return {x:(random()-.5)*2.40,y:(random()-.5)*2.40,z:layer===0?-1+random()*3.4:layer===1?2.3+random()*2.45:4.7+random()*.95,
+      r:layer===2?1.15+random()*2.0:.42+random()*1.35,phase:random()*TAU,drift:.12+random()*.20,a:layer===2?.15+random()*.25:.35+random()*.63,layer,wx:0,wy:0}
   })
   const makeSprite=(soft:boolean)=>{
     const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d')!
@@ -297,7 +297,7 @@ function atmosphere(art:HTMLElement,pieces:Piece[]){
     const spheres=pieces.map(p=>{point.copy(p.position).applyQuaternion(view.rotation);const d=camZ-point.z;return {x:w*.5+point.x*f/d,y:h*.5-point.y*f/d,r:p.radius*f/Math.sqrt(Math.max(.1,d*d-p.radius*p.radius)),z:point.z,rad:p.radius}})
     const cursorX=(view.u+1)*w*.5,cursorY=(1-view.v)*h*.5
     for(const p of dust){
-      const worldX=p.x+Math.sin(time*p.drift+p.phase)*.43,worldY=((p.y+time*.063+4.3)%8.6)-4.3+Math.cos(time*.13+p.phase)*.23
+      const span=(8.0-p.z)*.3541186,worldX=p.x*span*w/h+Math.sin(time*p.drift+p.phase)*.26,worldY=(((p.y+time*.022+1.2)%2.4)-1.2)*span+Math.cos(time*.13+p.phase)*.14
       point.set(worldX,worldY,p.z).applyQuaternion(view.rotation)
       const z=point.z,d=camZ-z;if(d<.95)continue
       let x=w*.5+point.x*f/d,y=h*.5-point.y*f/d
@@ -308,7 +308,7 @@ function atmosphere(art:HTMLElement,pieces:Piece[]){
       let occluded=false
       for(const q of spheres){const nx=(x-q.x)/q.r,ny=(y-q.y)/q.r,rs=nx*nx+ny*ny;if(rs<1&&z<q.z+q.rad*Math.sqrt(1-rs)){occluded=true;break}}
       if(occluded)continue
-      const distance=Math.hypot(point.x-c.x,point.y-c.y,z-c.z),light=.26+.74*Math.exp(-distance*.18),twinkle=.79+.21*Math.sin(time*.61+p.phase)
+      const distance=Math.hypot(point.x-c.x,point.y-c.y,z-c.z),light=.34+.66*Math.exp(-distance*.15),twinkle=.79+.21*Math.sin(time*.61+p.phase)
       const alpha=clamp(p.a*light*twinkle*(1+view.pulse*.28),0,.95)
       const r=p.r*(h/800)*Math.max(.72,3.6/d)*(p.layer===2?2.3:1),sprite=p.layer===2||p.layer===0?bokeh:pin
       ctx.globalAlpha=alpha;ctx.drawImage(sprite,x-r*2.5,y-r*2.5,r*5,r*5)
@@ -338,9 +338,9 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     'vec3 rotateQ(vec4 q, vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}',
     'vec4 noiseGrad(vec3 p){vec3 i=floor(p),f=fract(p),u=f*f*(3.-2.*f),du=6.*f*(1.-f);float a=grain(i),b=grain(i+vec3(1.,0.,0.)),c=grain(i+vec3(0.,1.,0.)),d=grain(i+vec3(1.,1.,0.)),e=grain(i+vec3(0.,0.,1.)),g=grain(i+vec3(1.,0.,1.)),k=grain(i+vec3(0.,1.,1.)),m=grain(i+vec3(1.,1.,1.));float x0=mix(a,b,u.x),x1=mix(c,d,u.x),x2=mix(e,g,u.x),x3=mix(k,m,u.x);float y0=mix(x0,x1,u.y),y1=mix(x2,x3,u.y);return vec4(mix(y0,y1,u.z),du.x*mix(mix(b-a,d-c,u.y),mix(g-e,m-k,u.y),u.z),du.y*mix(x1-x0,x3-x2,u.z),du.z*(y1-y0));}',
     'float shading(Hit h,vec3 d){if(h.i<0)return .002;vec3 n=h.n;vec3 delta=uSphere[0].xyz-h.p;float dist=length(delta);vec3 lightDir=delta/max(.001,dist);float radius=uSphere[0].w;',
-    'vec4 texQ=uTexRot[h.i];vec3 local=rotateQ(texQ,n);vec3 seed=vec3(float(h.i)*3.17,17.,9.);vec4 detail=noiseGrad(local*34.+seed);float broad=noiseGrad(local*6.3+seed).x;float fine=grain(floor(local*420.+seed));',
-    'if(h.i==0){float limb=pow(max(0.,dot(n,-d)),.55);return 1.94+.95*limb+.62*broad+.29*detail.x+.38*uPulse;}',
-    'vec3 bump=rotateQ(vec4(-texQ.xyz,texQ.w),detail.yzw);vec3 textured=normalize(n+(bump-n*dot(bump,n))*mix(.10,.05,uMat[h.i].x));',
+    'vec4 texQ=uTexRot[h.i];vec3 local=rotateQ(texQ,n);vec3 seed=vec3(float(h.i)*3.17,17.,9.);vec4 detail=noiseGrad(local*44.+seed);float broad=noiseGrad(local*6.3+seed).x;float fine=grain(floor(local*420.+seed));',
+    'if(h.i==0){float limb=pow(max(0.,dot(n,-d)),.55);return 1.64+.78*limb+.82*broad+.47*detail.x+.38*uPulse;}',
+    'vec3 bump=rotateQ(vec4(-texQ.xyz,texQ.w),detail.yzw);vec3 textured=normalize(n+(bump-n*dot(bump,n))*mix(.083,.045,uMat[h.i].x));',
     'float nd=dot(textured,lightDir),angular=clamp(radius/dist,.10,.94);float diffuse=max(0.,.5*(nd+sqrt(nd*nd+angular*angular))-.055);',
     'float gap=max(0.,dist-radius),falloff=(4.4+.64*uPulse)/(1.+gap*gap*1.35);float visibility=1.,ao=1.;',
     'for(int j=1;j<N;j++){if(j==h.i)continue;vec4 s=uSphere[j];vec3 v=s.xyz-h.p;float t=dot(v,lightDir),dl=length(v);if(dl<s.w+.56){float dir=max(0.,dot(n,v/max(dl,.001)));float near=max(0.,dl-s.w);ao*=1.-.38*dir*exp(-near*near*12.);}if(t>.06&&t<dist-radius*.70){float side=length(v-lightDir*t);float pen=.18+radius*t/dist*.70;float block=1.-smoothstep(s.w-pen,s.w+pen,side);visibility*=1.-.62*block;}}',
@@ -411,10 +411,10 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   function shade(i:number,px:number,py:number,pz:number,nx:number,ny:number,nz:number,dx:number,dy:number,dz:number){
     const mat=texMatrices[i],tx=mat[0]*nx+mat[1]*ny+mat[2]*nz,ty=mat[3]*nx+mat[4]*ny+mat[5]*nz,tz=mat[6]*nx+mat[7]*ny+mat[8]*nz,offset=i*3.17
     const broad=noise(tx*6.3+offset,ty*6.3+17,tz*6.3+9)
-    const detail=noise(tx*34+offset,ty*34+17,tz*34+9,true)
-    if(i===0){const limb=Math.pow(Math.max(0,-(nx*dx+ny*dy+nz*dz)),.55);return 1.94+.95*limb+.62*broad+.29*detail+.38*pulse}
+    const detail=noise(tx*44+offset,ty*44+17,tz*44+9,true)
+    if(i===0){const limb=Math.pow(Math.max(0,-(nx*dx+ny*dy+nz*dz)),.55);return 1.64+.78*limb+.82*broad+.47*detail+.38*pulse}
     const bx=mat[0]*gradX+mat[3]*gradY+mat[6]*gradZ,by=mat[1]*gradX+mat[4]*gradY+mat[7]*gradZ,bz=mat[2]*gradX+mat[5]*gradY+mat[8]*gradZ
-    const proj=nx*bx+ny*by+nz*bz,bump=satin[i]?.05:.1,nnx=nx+(bx-nx*proj)*bump,nny=ny+(by-ny*proj)*bump,nnz=nz+(bz-nz*proj)*bump,ni=1/Math.sqrt(nnx*nnx+nny*nny+nnz*nnz)
+    const proj=nx*bx+ny*by+nz*bz,bump=satin[i]?.045:.083,nnx=nx+(bx-nx*proj)*bump,nny=ny+(by-ny*proj)*bump,nnz=nz+(bz-nz*proj)*bump,ni=1/Math.sqrt(nnx*nnx+nny*nny+nnz*nnz)
     const lx=cx[0]-px,ly=cy[0]-py,lz=cz[0]-pz,dist=Math.sqrt(lx*lx+ly*ly+lz*lz),inv=1/Math.max(.001,dist),ux=lx*inv,uy=ly*inv,uz=lz*inv
     const nd=(nnx*ux+nny*uy+nnz*uz)*ni,angular=clamp(radius[0]*inv,.10,.94),diffuse=Math.max(0,.5*(nd+Math.sqrt(nd*nd+angular*angular))-.055)
     const gap=Math.max(0,dist-radius[0]),falloff=(4.4+.64*pulse)/(1+gap*gap*1.35)
