@@ -17,8 +17,8 @@ const { title, cta } = Astro.props
     </div>
     <p class="hero-hint">
       <span class="hero-hint-dot"></span>
-      <span class="desktop-hint">Move your cursor to explore</span>
-      <span class="touch-hint">Drag to explore</span>
+      <span class="desktop-hint">Move your cursor to play</span>
+      <span class="touch-hint">Drag to play</span>
     </p>
   </div>
 </section>
@@ -30,7 +30,7 @@ const { title, cta } = Astro.props
     display: flex; align-items: flex-end;
     background: radial-gradient(ellipse at 71% 43%, #25282b 0%, #131619 34%, #0a0b0c 71%);
   }
-  .hero-art { position: absolute; z-index: -1; inset: 0 -5% 0 29%; pointer-events: none; }
+  .hero-art { position: absolute; z-index: -1; inset: 0 -4% 0 26%; pointer-events: none; }
   .hero-art :global(canvas) { width:100%; height:100%; display:block; position:absolute; inset:0; opacity:0; transition:opacity .65s ease; }
   .hero-art[data-ready] :global(canvas) { opacity:1; }
   .hero-stage::after {
@@ -58,13 +58,13 @@ const { title, cta } = Astro.props
   .touch-hint { display:none; }
   .hero-fallback { position:absolute; width:min(62%, 580px); aspect-ratio:1; top:48%; left:52%; transform:translate(-50%,-50%); filter: drop-shadow(0 32px 52px #0008); transition:opacity .6s ease; }
   .hero-art[data-ready] .hero-fallback { opacity:0; }
-  .hero-fallback span { position:absolute; inset:13% 23%; border: 28px solid #a9afae; border-radius: 50%; box-shadow: inset 3px 8px 12px #fcfff6, 6px 3px 10px #000, 0 0 20px #626c73; transform: rotate(-37deg); background:transparent; }
-  .hero-fallback span:nth-child(2) { transform:rotate(37deg); border-color:#6e777b; }
-  .hero-fallback span:nth-child(3) { transform:rotate(88deg); border-color:#cad0cd; }
+  .hero-fallback span { position:absolute; inset:20% 40%; border-radius:24px; background:linear-gradient(145deg,#80a7ff,#1453da 46%,#072774 88%); box-shadow: inset 4px 6px 14px #9ac1ff88, 12px 16px 20px #0009; transform:rotate(-37deg); }
+  .hero-fallback span:nth-child(2) { inset:37% 19%; transform:rotate(-37deg); background:linear-gradient(145deg,#a8bdff,#185bea 42%,#0e3d92 90%); }
+  .hero-fallback span:nth-child(3) { inset:7% 58% 57% 11%; transform:rotate(21deg); background:linear-gradient(145deg,#f5f8fa,#b0b8c0 65%,#717c85); }
   @media (max-width: 760px) {
     .hero-shell { height:120svh; }
     .hero-stage { min-height:560px; }
-    .hero-art { inset: 4% -16% 36% -16%; }
+    .hero-art { inset: 4% -12% 36% -12%; }
     .hero-stage::after { background: linear-gradient(0deg, #0a0b0c 0%, #0a0b0cdd 20%, transparent 60%); }
     .hero-copy { width:100%; padding: 0 24px 4rem; }
     h1 { max-width:13ch; font-size: clamp(3rem, 11vw, 5.75rem); margin-bottom:1.6rem; }
