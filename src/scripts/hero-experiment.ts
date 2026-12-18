@@ -22,7 +22,7 @@ const layout:[number,number,number,number,Finish,number][]=[
   [.65,.38,-.18,1.04,'emitter',0xffffff],
   [-3.54,1.35,.92,1.75,'silicone',0x777777],
   [-1.82,2.89,.04,1.64,'silicone',0x969696],
-  [.64,3.06,-.42,1.72,'chrome',0x727272],
+  [.46,2.50,1.24,1.61,'chrome',0x727272],
   [3.34,2.45,.72,1.86,'silicone',0x7a7a7a],
   [5.40,.50,.85,1.75,'silicone',0x626262],
   [-3.78,-1.68,1.10,1.85,'silicone',0x757575],
@@ -232,7 +232,7 @@ function atmosphere(art:HTMLElement,pieces:Piece[]){
   const canvas=document.createElement('canvas');canvas.className='hero-atmosphere';canvas.setAttribute('aria-hidden','true')
   const ctx=canvas.getContext('2d');art.append(canvas)
   const random=seedRandom(92631)
-  const dust=Array.from({length:118},()=>({x:(random()-.5)*13.7,y:(random()-.5)*8.5,z:-2+random()*5.9,r:.35+random()*1.1,phase:random()*TAU,drift:.11+random()*.18,a:.16+random()*.44}))
+  const dust=Array.from({length:155},()=>({x:(random()-.5)*13.7,y:(random()-.5)*8.5,z:.2+random()*5.1,r:.5+random()*1.55,phase:random()*TAU,drift:.11+random()*.18,a:.23+random()*.60}))
   let w=1,h=1,dpr=1
   function size(){
     w=Math.max(1,art.clientWidth);h=Math.max(1,art.clientHeight);dpr=Math.min(devicePixelRatio||1,1.75)
@@ -259,11 +259,11 @@ function atmosphere(art:HTMLElement,pieces:Piece[]){
       for(const s of spheres){const nx=(x-s.x)/s.r,ny=(y-s.y)/s.r,q=nx*nx+ny*ny;if(q<1&&z<s.z+s.rad*Math.sqrt(1-q)){occluded=true;break}}
       if(occluded)continue
       const distance=Math.hypot(xx-c.x,yy-c.y,z-c.z)
-      const light=.12+.88*Math.exp(-distance*.27),twinkle=.83+.17*Math.sin(time*.42+p.phase)
+      const light=.24+.76*Math.exp(-distance*.19),twinkle=.83+.17*Math.sin(time*.42+p.phase)
       const alpha=p.a*light*twinkle
-      const r=p.r*(h/800)*Math.max(.6,4.7/d)*(z>2.4?2.0:1)
+      const r=p.r*(h/800)*Math.max(.65,3.4/d)*(z>3.6?1.9:1)
       const g=ctx.createRadialGradient(x,y,0,x,y,r*2.7)
-      g.addColorStop(0,'rgba(255,255,255,'+alpha+')');g.addColorStop(.28,'rgba(238,238,238,'+alpha*.47+')');g.addColorStop(1,'rgba(200,200,200,0)')
+      g.addColorStop(0,'rgba(255,255,255,'+alpha+')');g.addColorStop(.28,'rgba(238,238,238,'+alpha*.68+')');g.addColorStop(1,'rgba(200,200,200,0)')
       ctx.fillStyle=g;ctx.fillRect(x-r*2.7,y-r*2.7,r*5.4,r*5.4)
     }
     ctx.globalCompositeOperation='source-over'
@@ -291,13 +291,13 @@ function webgl(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     'float mottled(vec3 n){return .65*sin(n.x*22.+sin(n.y*18.)*1.8)*sin(n.z*20.+n.y*11.)+.35*sin(n.x*63.+n.y*49.+sin(n.z*40.));}',
     'float shading(Hit h,vec3 d){if(h.i<0)return .002;vec3 n=h.n;vec3 delta=uSphere[0].xyz-h.p;float dist=length(delta);vec3 lightDir=delta/max(.001,dist);float radius=uSphere[0].w;',
     'float tex=mottled(n);float g=grain(floor(n*650.));',
-    'if(h.i==0){float limb=pow(max(0.,dot(n,-d)),.55);return 2.2+1.0*limb+.10*tex;}',
+    'if(h.i==0){float limb=pow(max(0.,dot(n,-d)),.55);return 2.65+.75*limb+.08*tex;}',
     'float nd=dot(n,lightDir),angular=clamp(radius/dist,.10,.94);float diffuse=max(0.,.5*(nd+sqrt(nd*nd+angular*angular))-.055);',
     'float gap=max(0.,dist-radius),falloff=4.4/(1.+gap*gap*1.35);float visibility=1.,ao=1.;',
     'for(int j=1;j<N;j++){if(j==h.i)continue;vec4 s=uSphere[j];vec3 v=s.xyz-h.p;float t=dot(v,lightDir),dl=length(v);if(dl<s.w+.56){float dir=max(0.,dot(n,v/max(dl,.001)));float near=max(0.,dl-s.w);ao*=1.-.38*dir*exp(-near*near*12.);}if(t>.06&&t<dist-radius*.70){float side=length(v-lightDir*t);float pen=.18+radius*t/dist*.70;float block=1.-smoothstep(s.w-pen,s.w+pen,side);visibility*=1.-.62*block;}}',
     'vec3 halfDir=normalize(lightDir-d);float spec=pow(max(0.,dot(n,halfDir)),mix(8.,24.,uMat[h.i].x))*falloff*mix(.040,.19,uMat[h.i].x);',
     'float ambient=.005+.018*max(0.,n.y*.45+n.z*.55);float base=uMat[h.i].y;float lit=(base*base*(ambient+diffuse*falloff*visibility)+spec*visibility)*max(.30,ao);',
-    'return max(.001,lit*(1.+.070*tex+.032*(g-.5)));}',
+    'return max(.001,lit*(1.+.018*tex+.075*(g-.5)));}',
     'vec3 ray(vec2 uv){return normalize(vec3(uv.x*uAspect*.3541186,uv.y*.3541186,-1.));}',
     'float tone(float l){return sqrt(clamp(1.-exp(-l*1.13),0.,1.));}',
     'float sampleRay(vec3 o,vec3 d){Hit h=intersectField(o,d);return shading(h,d);}',
@@ -349,7 +349,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
   const smooth=(a:number,b:number,x:number)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
   function shade(i:number,px:number,py:number,pz:number,nx:number,ny:number,nz:number,dx:number,dy:number,dz:number){
     const tex=.65*Math.sin(nx*22+Math.sin(ny*18)*1.8)*Math.sin(nz*20+ny*11)+.35*Math.sin(nx*63+ny*49+Math.sin(nz*40))
-    if(i===0){const limb=Math.pow(Math.max(0,-(nx*dx+ny*dy+nz*dz)),.55);return 2.2+limb+.10*tex}
+    if(i===0){const limb=Math.pow(Math.max(0,-(nx*dx+ny*dy+nz*dz)),.55);return 2.65+.75*limb+.08*tex}
     const lx=cx[0]-px,ly=cy[0]-py,lz=cz[0]-pz,dist=Math.sqrt(lx*lx+ly*ly+lz*lz),inv=1/Math.max(.001,dist),ux=lx*inv,uy=ly*inv,uz=lz*inv
     const nd=nx*ux+ny*uy+nz*uz,angular=clamp(radius[0]*inv,.10,.94),diffuse=Math.max(0,.5*(nd+Math.sqrt(nd*nd+angular*angular))-.055)
     const gap=Math.max(0,dist-radius[0]),falloff=4.4/(1+gap*gap*1.35)
@@ -363,7 +363,7 @@ function software(shell:HTMLElement,stage:HTMLElement,art:HTMLElement){
     const spec=Math.pow(Math.max(0,(nx*hx+ny*hy+nz*hz)*hinv),satin[i]?24:8)*falloff*(satin[i]?.19:.040)
     const ambient=.005+.018*Math.max(0,ny*.45+nz*.55),lit=(base[i]*(ambient+diffuse*falloff*visibility)+spec*visibility)*Math.max(.3,ao)
     let seed=Math.imul(Math.floor(nx*650),73856093)^Math.imul(Math.floor(ny*650),19349663)^Math.imul(Math.floor(nz*650),83492791);seed=Math.imul(seed^(seed>>>15),2246822519)
-    return Math.max(.001,lit*(1+.07*tex+.032*((seed>>>17&255)/255-.5)))
+    return Math.max(.001,lit*(1+.018*tex+.075*((seed>>>17&255)/255-.5)))
   }
   function draw(progress:number,time:number,camZ:number){
     const start=performance.now(),moving=pieces.some(p=>p.velocity.lengthSq()>.21)
