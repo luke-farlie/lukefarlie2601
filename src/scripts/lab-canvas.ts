@@ -59,7 +59,7 @@ function mount(){
     el.style.transform='translate3d('+((x-t.width*scale/2).toFixed(2))+'px,'+((y-t.height*scale/2).toFixed(2))+'px,0) scale('+scale.toFixed(4)+')'
   }
   function geometry(t:Tile,index:number){
-    if(mode==='list')return {x:w/2+wrap(index+.5-listCursor,count)*listPitch(),y:h*.48,scale:listWidth()/t.width}
+    if(mode==='list'){const scale=listWidth()/t.width;return {x:w/2+wrap(index+.5-listCursor,count)*listPitch(),y:h*.48+(t.height-t.width*9/16)*scale/2,scale}}
     return {x:w/2+wrap(t.x-cameraX,periodX)*zoom,y:h/2+wrap(t.y-cameraY,periodY)*zoom,scale:zoom}
   }
   function render(){
