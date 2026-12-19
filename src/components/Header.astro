@@ -11,6 +11,7 @@ const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWi
 <header class="menu-idle" aria-label="Site header">
   <a href="/" class="menu-brand" aria-label="Luke Farlie, home">
     <span class="menu-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="menu-brand-animation" aria-hidden="true"></span>
   </a>
   <span class="menu-greeting" aria-hidden="true">Hello!</span>
   <button type="button" class="menu-trigger" popovertarget="nav" aria-label="Open menu">
@@ -45,10 +46,17 @@ const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWi
     -webkit-backdrop-filter:blur(17px); backdrop-filter:blur(17px);
   }
   .menu-brand {
-    display:grid; place-items:center; width:42px; height:42px; border-radius:4px;
+    position:relative; display:grid; place-items:center; width:42px; height:42px; border-radius:4px;
     background:#000; color:#d9d9d9; outline-offset:3px;
   }
   .menu-brand-mark { position:relative; display:block; width:20px; height:19px; }
+  /* 560 units of artwork in the 1080-square comp = the original 20px logo. */
+  .menu-brand-animation {
+    position:absolute; left:50%; top:50%; width:38.5714px; height:38.5714px;
+    transform:translate(-50%,-50%); opacity:0; pointer-events:none; filter:brightness(.85);
+  }
+  .menu-brand[data-animation-ready] .menu-brand-animation { opacity:1; }
+  .menu-brand[data-animation-ready] .menu-brand-mark { visibility:hidden; }
   .menu-brand-mark i { position:absolute; display:block; background:currentColor; }
   .menu-brand-mark i:nth-child(1) { left:0; top:0; width:4px; height:19px; }
   .menu-brand-mark i:nth-child(2) { left:0; bottom:0; width:11px; height:4px; }
@@ -71,8 +79,75 @@ const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWi
   .menu-dots img { display:block; width:5px; height:5px; }
   .menu-brand:focus-visible, .menu-trigger:focus-visible { outline:2px solid #fff; }
   @media (max-width:600px) { .menu-idle { top: max(16px,env(safe-area-inset-top)); } }
-  @media (prefers-reduced-motion:reduce) { .menu-trigger { transition:none; } }
+  @media (prefers-reduced-motion:reduce) {
+    .menu-trigger { transition:none; }
+    .menu-brand[data-animation-ready] .menu-brand-mark { visibility:visible; }
+    .menu-brand[data-animation-ready] .menu-brand-animation { opacity:0; }
+  }
   @supports not ((backdrop-filter:blur(17px)) or (-webkit-backdrop-filter:blur(17px))) {
     .menu-idle { background:rgba(12,12,12,.88); }
   }
 </style>
+
+<script>
+  import type { AnimationItem } from 'lottie-web';
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let activeBrand: HTMLElement | null = null;
+  let animation: AnimationItem | null = null;
+  let generation = 0;
+
+  function destroyLogo() {
+    generation++;
+    animation?.destroy();
+    animation = null;
+    activeBrand?.removeAttribute('data-animation-ready');
+    activeBrand = null;
+  }
+
+  async function initLogo() {
+    const brand = document.querySelector<HTMLElement>('.menu-brand');
+    if (brand === activeBrand && !reducedMotion.matches) return;
+    destroyLogo();
+    if (!brand || reducedMotion.matches) return;
+    const mount = brand.querySelector<HTMLElement>('.menu-brand-animation');
+    if (!mount) return;
+
+    activeBrand = brand;
+    const run = generation;
+    try {
+      const { default: lottie } = await import('lottie-web/build/player/lottie_light');
+      if (run !== generation || !brand.isConnected || reducedMotion.matches) return;
+      const player = lottie.loadAnimation({
+        container: mount,
+        renderer: 'svg',
+        loop: true,
+        autoplay: false,
+        path: '/animations/lf-monogram.json',
+        rendererSettings: { preserveAspectRatio: 'xMidYMid meet' }
+      });
+      animation = player;
+      player.addEventListener('DOMLoaded', () => {
+        if (run !== generation || !brand.isConnected) return;
+        player.goToAndStop(0, true);
+        brand.setAttribute('data-animation-ready', '');
+        if (!document.hidden) player.play();
+      });
+      player.addEventListener('data_failed', () => {
+        if (run === generation) destroyLogo();
+      });
+    } catch {
+      if (run === generation) destroyLogo();
+    }
+  }
+
+  document.addEventListener('astro:page-load', initLogo);
+  document.addEventListener('astro:before-swap', destroyLogo);
+  reducedMotion.addEventListener('change', initLogo);
+  document.addEventListener('visibilitychange', () => {
+    if (!animation || !activeBrand?.hasAttribute('data-animation-ready')) return;
+    if (document.hidden) animation.pause();
+    else if (!reducedMotion.matches) animation.play();
+  });
+  initLogo();
+</script>
