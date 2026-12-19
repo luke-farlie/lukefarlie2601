@@ -22,9 +22,7 @@ function mount(){
   const reset=root.querySelector<HTMLButtonElement>('[data-lab-reset]')!
   const plus=root.querySelector<HTMLButtonElement>('[data-lab-in]')!
   const modeButtons=Array.from(root.querySelectorAll<HTMLButtonElement>('[data-lab-mode]'))
-  const perspectiveButtons=Array.from(root.querySelectorAll<HTMLButtonElement>('[data-lab-perspective]'))
   let mode:'explore'|'list'='explore'
-  let perspective=true
   let listCursor=.5
   let navigated=false
   let animations:Animation[]=[]
@@ -68,18 +66,6 @@ function mount(){
   const listWidth=()=>w<600?Math.min(272,w*.72):clamp(w*.205,248,320)
   const listPitch=()=>listWidth()+18
   const place=(el:HTMLLIElement,t:Tile,x:number,y:number,scale:number)=>{
-    // Fold the filmstrip gently away on either side of its centre. Keep the
-    // artwork itself at the pivot so the hover caption moves with the panel.
-    if(mode==='list'&&perspective){
-      const offset=x-w/2,norm=clamp(offset/Math.max(w/2,1),-1.25,1.25)
-      const distance=Math.min(1,Math.abs(norm))
-      const angle=clamp(norm*(w<600?20:36),-42,42)
-      const projected=scale*(1-.10*Math.pow(distance,1.3))
-      const centre=w/2+offset*(1-.11*Math.pow(distance,1.25))
-      const halfWidth=t.width/2,halfImage=t.width*9/32
-      el.style.transform=`translate3d(${(centre-halfWidth*projected).toFixed(2)}px,${(h*.48-halfImage*projected).toFixed(2)}px,0) scale(${projected.toFixed(4)}) translate3d(${halfWidth}px,${halfImage}px,0) perspective(850px) rotateY(${angle.toFixed(2)}deg) translate3d(${-halfWidth}px,${-halfImage}px,0)`
-      return
-    }
     el.style.transform='translate3d('+((x-t.width*scale/2).toFixed(2))+'px,'+((y-t.height*scale/2).toFixed(2))+'px,0) scale('+scale.toFixed(4)+')'
   }
   function geometry(t:Tile,index:number){
@@ -93,7 +79,7 @@ function mount(){
       place(t.el,t,x,y,scale)
       // Search only repeat instances intersecting the viewport plus a small
       // overscan, not a huge permanent tiled DOM.
-      const marginX=t.width*scale/2+(isList&&perspective?Math.max(80,w*.13):80),marginY=t.height*scale/2+80
+      const marginX=t.width*scale/2+80,marginY=t.height*scale/2+80
       const i0=Math.ceil((-marginX-x)/pw),i1=Math.floor((w+marginX-x)/pw)
       const j0=isList?0:Math.ceil((-marginY-y)/ph),j1=isList?0:Math.floor((h+marginY-y)/ph)
       const keep=new Set<string>()
@@ -167,21 +153,6 @@ function mount(){
       for(const clone of t.copies.values())animations.push(clone.animate([{opacity:0},{opacity:1}],{duration:480,delay:180,easing:'ease-out',fill:'backwards'}))
     }
   }
-  function changePerspective(next:boolean){
-    if(next===perspective)return
-    stop();if(raf){cancelAnimationFrame(raf);raf=0}
-    const before=new Map<HTMLElement,string>()
-    for(const t of tiles)for(const el of [t.el,...t.copies.values()])before.set(el,getComputedStyle(el).transform)
-    cancelAnimations()
-    perspective=next
-    for(const button of perspectiveButtons)button.setAttribute('aria-pressed',String((button.dataset.labPerspective==='depth')===perspective))
-    render()
-    if(reduced.matches)return
-    for(const t of tiles)for(const el of [t.el,...t.copies.values()]){
-      const from=before.get(el)
-      if(from)animations.push(el.animate([{transform:from},{transform:el.style.transform}],{duration:480,easing:'cubic-bezier(.2,.8,.2,1)'}))
-    }
-  }
   function resize(){
     const old=home
     w=Math.max(1,field!.clientWidth);h=Math.max(1,field!.clientHeight)
@@ -250,7 +221,6 @@ function mount(){
     schedule()
   },{passive:false,signal})
   for(const button of modeButtons)button.addEventListener('click',()=>changeMode(button.dataset.labMode==='list'?'list':'explore'),{signal})
-  for(const button of perspectiveButtons)button.addEventListener('click',()=>changePerspective(button.dataset.labPerspective==='depth'),{signal})
   out.addEventListener('click',()=>{stop();cancelAnimations();zoomTo(zoom/1.18);schedule()},{signal})
   plus.addEventListener('click',()=>{stop();cancelAnimations();zoomTo(zoom*1.18);schedule()},{signal})
   reset.addEventListener('click',resetView,{signal})

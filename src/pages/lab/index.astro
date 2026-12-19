@@ -32,10 +32,6 @@ const ratio = 16 / 9
       <button type="button" data-lab-mode="explore" aria-pressed="true"><span class="lab-mode-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Explore</button>
       <button type="button" data-lab-mode="list" aria-pressed="false"><span class="lab-mode-list" aria-hidden="true"><i></i><i></i><i></i></span>List</button>
     </div>}
-    {lab.length > 0 && <div class="lab-perspective" role="group" aria-label="Filmstrip perspective test">
-      <button type="button" data-lab-perspective="flat" aria-pressed="false">Flat</button>
-      <button type="button" data-lab-perspective="depth" aria-pressed="true">Perspective</button>
-    </div>}
     {lab.length > 0 && <div class="lab-tools" aria-label="Canvas zoom controls">
       <button type="button" data-lab-out aria-label="Zoom out">−</button>
       <button type="button" data-lab-reset aria-label="Reset canvas view" title="Reset canvas view">100%</button>
@@ -60,7 +56,7 @@ const ratio = 16 / 9
   .lab-caption h1 { font:700 34px/.95 var(--font-sans); letter-spacing:-.045em; margin:0 0 8px; }
   .lab-caption p { margin:0; color:#b6b6b6; font:400 12px/1.2 var(--font-sans); }
   .lab-touch,.lab-list-guide,.lab-switch { display:none; }
-  .lab-tools,.lab-perspective { display:none; }
+  .lab-tools { display:none; }
   .lab-empty { margin:40px 0; color:#b6b6b6; }
   .lab-canvas[data-ready] { height:100dvh; min-height:0; overflow:clip; }
   .lab-canvas[data-ready] .lab-field { height:100%; width:100%; padding:0; overflow:clip; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
@@ -77,11 +73,10 @@ const ratio = 16 / 9
   .lab-tools button:focus-visible { outline:1px solid #fff; outline-offset:2px; }
   .lab-tools button:disabled { color:#636363; cursor:default; }
   .lab-canvas[data-ready] .lab-switch { display:flex; position:absolute; left:50%; bottom:max(28px,env(safe-area-inset-bottom)); transform:translateX(-50%); align-items:center; gap:3px; z-index:3; padding:5px; border:1px solid #ffffff1f; border-radius:7px; background:#101010d9; backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); }
-  .lab-canvas[data-ready][data-view="list"] .lab-perspective { display:flex; position:absolute; right:max(28px,env(safe-area-inset-right)); bottom:max(28px,env(safe-area-inset-bottom)); align-items:center; gap:3px; z-index:3; padding:5px; border:1px solid #ffffff1f; border-radius:7px; background:#101010d9; backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); }
-  .lab-switch button,.lab-perspective button { display:flex; align-items:center; justify-content:center; gap:9px; padding:0 15px; height:38px; border:0; border-radius:4px; color:#aaa; background:transparent; cursor:pointer; font:500 13px/1 var(--font-sans); transition:background .25s,color .25s; }
-  .lab-switch button[aria-pressed="true"],.lab-perspective button[aria-pressed="true"] { color:#080808; background:#f2f2f2; }
-  .lab-switch button:hover:not([aria-pressed="true"]),.lab-perspective button:hover:not([aria-pressed="true"]) { color:white; background:#ffffff12; }
-  .lab-switch button:focus-visible,.lab-perspective button:focus-visible { outline:2px solid white; outline-offset:2px; }
+  .lab-switch button { display:flex; align-items:center; justify-content:center; gap:9px; padding:0 15px; height:38px; border:0; border-radius:4px; color:#aaa; background:transparent; cursor:pointer; font:500 13px/1 var(--font-sans); transition:background .25s,color .25s; }
+  .lab-switch button[aria-pressed="true"] { color:#080808; background:#f2f2f2; }
+  .lab-switch button:hover:not([aria-pressed="true"]) { color:white; background:#ffffff12; }
+  .lab-switch button:focus-visible { outline:2px solid white; outline-offset:2px; }
   .lab-mode-grid { display:grid; grid-template-columns:repeat(2,4px); grid-template-rows:repeat(2,4px); gap:2px; }
   .lab-mode-grid i, .lab-mode-list i { background:currentColor; display:block; }
   .lab-mode-list { display:flex; gap:2px; height:10px; } .lab-mode-list i { width:2px; }
@@ -101,9 +96,7 @@ const ratio = 16 / 9
     .lab-caption h1 { font-size:28px; }
     .lab-canvas[data-ready] .lab-caption { bottom:max(74px,calc(env(safe-area-inset-bottom) + 58px)); }
     .lab-canvas[data-ready] .lab-switch { bottom:max(16px,env(safe-area-inset-bottom)); }
-    .lab-switch button,.lab-perspective button { padding:0 12px; }
-    .lab-canvas[data-ready][data-view="list"] .lab-perspective { right:16px; bottom:max(74px,calc(env(safe-area-inset-bottom) + 58px)); }
-    .lab-perspective button { height:34px; font-size:12px; }
+    .lab-switch button { padding:0 12px; }
     .lab-caption p { font-size:10px; }
     .lab-canvas[data-ready] .lab-tools { right:16px; bottom:max(74px,calc(env(safe-area-inset-bottom) + 58px)); }
     .lab-tools button { min-width:34px; height:34px; }
