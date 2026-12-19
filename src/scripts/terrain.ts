@@ -114,16 +114,21 @@ function start(container: HTMLElement) {
   }
   const toggle = () => {
     last = 0
-    renderer.setAnimationLoop(reduced.matches || document.body.hasAttribute('data-home') ? null : tick)
-    render()
+    const isLab = document.body.hasAttribute('data-lab-canvas')
+    renderer.setAnimationLoop(reduced.matches || document.body.hasAttribute('data-home') || isLab ? null : tick)
+    if(!isLab)render()
   }
   reduced.addEventListener('change', toggle)
   document.addEventListener('astro:page-load', toggle)
   toggle()
 }
 
-const container = document.getElementById('terrain')
-if (container) {
+let initialized = false
+function mountTerrain() {
+  if (initialized || document.body.hasAttribute('data-lab-canvas')) return
+  const container = document.getElementById('terrain')
+  if (!container) return
+  initialized = true
   try {
     start(container)
   } catch (error) {
@@ -131,3 +136,5 @@ if (container) {
     console.warn('Terrain background unavailable', error)
   }
 }
+mountTerrain()
+document.addEventListener('astro:page-load', mountTerrain)

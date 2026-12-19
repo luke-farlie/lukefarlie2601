@@ -28,13 +28,16 @@ const path = Astro.url.pathname.replace(/^\/preview/, '') || '/'
     {path === '/' && <link rel="preload" href="/fonts/PPNeueMontreal-Bold.woff2" as="font" type="font/woff2" crossorigin />}
     {preview ? <meta name="robots" content="noindex" /> : <ClientRouter />}
   </head>
-  <body class="min-h-dvh text-base antialiased sm:text-lg" data-home={path === '/' ? '' : undefined}>
+  <body class="min-h-dvh text-base antialiased sm:text-lg" data-home={path === '/' ? '' : undefined} data-lab-canvas={/^\/lab\/?$/.test(path) ? '' : undefined}>
     <a href="#main" class="btn sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-20">Skip to content</a>
     <div id="terrain" class="pointer-events-none fixed inset-0 -z-10 opacity-25 transition-opacity duration-700 in-data-home:opacity-100" aria-hidden="true" transition:persist></div>
     <Header />
     <main id="main" transition:animate="fade"><slot /></main>
   </body>
 </html>
+<style is:global>
+  body[data-lab-canvas] #terrain { visibility:hidden; }
+</style>
 <script>
   import '../scripts/terrain'
   import '../scripts/media'
