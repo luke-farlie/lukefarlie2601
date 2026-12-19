@@ -22,9 +22,9 @@ function mount(){
   const reset=root.querySelector<HTMLButtonElement>('[data-lab-reset]')!
   const plus=root.querySelector<HTMLButtonElement>('[data-lab-in]')!
   const modeButtons=Array.from(root.querySelectorAll<HTMLButtonElement>('[data-lab-mode]'))
-  const cursor=root.querySelector<HTMLElement>('[data-lab-cursor]')
   let mode:'explore'|'list'='explore'
   let listCursor=.5
+  let navigated=false
   let animations:Animation[]=[]
   const events=new AbortController(),signal=events.signal
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
@@ -45,7 +45,17 @@ function mount(){
       index++
     }
   }
-  let w=1,h=1,home=1,zoom=1,cameraX=periodX*.42,cameraY=periodY*.35
+  // Sanity's Lab order is newest/featured first. Keep its first three
+  // projects in the opening composition rather than centring the full archive.
+  const featuredCount=Math.min(3,Math.floor(count/rows)+(count%rows?1:0))
+  let w=1,h=1,home=1,zoom=1,cameraX=tiles[0].x,cameraY=tiles[0].y
+  const featuredIndex=()=>w>=1000?Math.floor(featuredCount/2):0
+  function positionFeatured(){
+    const featured=w>=1000?tiles.slice(0,featuredCount):[tiles[0]]
+    cameraX=featured.reduce((sum,t)=>sum+t.x,0)/featured.length
+    cameraY=featured.reduce((sum,t)=>sum+t.y,0)/featured.length+h*.045/zoom
+    boundCamera()
+  }
   let raf=0,last=0,vx=0,vy=0,coasting=false
   let dragging=false,suppressUntil=0,lastMove=0
   const pointers=new Map<number,Point>()
@@ -92,12 +102,14 @@ function mount(){
     out.disabled=zoom<=minZoom()+.001;plus.disabled=zoom>=maxZoom()-.001
   }
   function pan(dx:number,dy:number){
+    if(Math.abs(dx)+Math.abs(dy)>.001)navigated=true
     if(mode==='list'){listCursor=mod(listCursor-dx/listPitch(),count);return}
     cameraX-=dx/zoom;cameraY-=dy/zoom;boundCamera()
   }
   function zoomTo(next:number,x=w/2,y=h/2){
     if(mode==='list')return
     next=clamp(next,minZoom(),maxZoom())
+    if(Math.abs(next-zoom)>.0001)navigated=true
     cameraX+=(x-w/2)*(1/zoom-1/next)
     cameraY+=(y-h/2)*(1/zoom-1/next)
     zoom=next;boundCamera()
@@ -127,7 +139,8 @@ function mount(){
     },0)
     cancelAnimations()
     for(const t of tiles){for(const clone of t.copies.values())clone.remove();t.copies.clear()}
-    if(next==='list')listCursor=anchor+.5
+    if(next==='list')listCursor=(navigated?anchor:featuredIndex())+.5
+    else if(!navigated)positionFeatured()
     else {cameraX=tiles[anchor].x;cameraY=tiles[anchor].y;boundCamera()}
     mode=next;root!.dataset.view=mode
     field!.setAttribute('aria-label',mode==='list'?'Looping horizontal list of Lab experiments':'Infinite canvas of Lab experiments')
@@ -145,10 +158,11 @@ function mount(){
     w=Math.max(1,field!.clientWidth);h=Math.max(1,field!.clientHeight)
     home=w<600?.80:w<900?.88:1
     zoom=clamp(zoom*home/old,minZoom(),maxZoom())
+    if(!navigated){if(mode==='list')listCursor=featuredIndex()+.5;else positionFeatured()}
     render()
   }
   function resetView(){
-    stop();cancelAnimations();zoom=home;cameraX=periodX*.42;cameraY=periodY*.35;schedule()
+    stop();cancelAnimations();navigated=false;zoom=home;positionFeatured();schedule()
   }
   function startDrag(){
     dragging=true;field!.setAttribute('data-dragging','')
@@ -215,7 +229,7 @@ function mount(){
     if(mode==='list'){
       if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(e.key))return
       stop();cancelAnimations()
-      if(e.key==='Home')listCursor=.5
+      if(e.key==='Home'){navigated=false;listCursor=featuredIndex()+.5}
       else pan(['ArrowLeft','ArrowUp'].includes(e.key)?listPitch():-listPitch(),0)
       e.preventDefault();schedule();return
     }
@@ -239,18 +253,9 @@ function mount(){
     const index=tiles.indexOf(t),{x,y,scale}=geometry(t,index)
     const halfW=t.width*scale/2,halfH=t.height*scale/2
     if(x-halfW<12||x+halfW>w-12||y-halfH<100||y+halfH>h-80){
-      stop();cancelAnimations();if(mode==='list')listCursor=index+.5;else{cameraX=t.x;cameraY=t.y}render()
+      stop();cancelAnimations();navigated=true;if(mode==='list')listCursor=index+.5;else{cameraX=t.x;cameraY=t.y}render()
     }
   },{signal})
-  if(cursor){
-    field.addEventListener('pointermove',e=>{
-      if(e.pointerType!=='mouse')return
-      const p=local({x:e.clientX,y:e.clientY});cursor.style.transform='translate3d('+p.x+'px,'+p.y+'px,0)'
-      field.setAttribute('data-cursor-active','')
-      field.toggleAttribute('data-cursor-on-tile',!!(e.target as Element).closest('.lab-tile a'))
-    },{signal})
-    field.addEventListener('pointerleave',()=>{field.removeAttribute('data-cursor-active');field.removeAttribute('data-cursor-on-tile')},{signal})
-  }
   root.setAttribute('data-ready','')
   resize()
   const observer=new ResizeObserver(resize);observer.observe(field)

@@ -23,7 +23,6 @@ const ratio = 16 / 9
         ))}
       </ul>
       {lab.length === 0 && <p class="lab-empty">Nothing published yet.</p>}
-      <div class="lab-cursor" data-lab-cursor aria-hidden="true"></div>
     </div>
     <div class="lab-caption">
       <h1 id="lab-title">Lab</h1>
@@ -56,7 +55,7 @@ const ratio = 16 / 9
   .lab-caption { position:absolute; top:32px; left:5vw; z-index:2; pointer-events:none; text-shadow:0 1px 8px #000; }
   .lab-caption h1 { font:700 34px/.95 var(--font-sans); letter-spacing:-.045em; margin:0 0 8px; }
   .lab-caption p { margin:0; color:#b6b6b6; font:400 12px/1.2 var(--font-sans); }
-  .lab-touch,.lab-list-guide,.lab-switch,.lab-cursor { display:none; }
+  .lab-touch,.lab-list-guide,.lab-switch { display:none; }
   .lab-tools { display:none; }
   .lab-empty { margin:40px 0; color:#b6b6b6; }
   .lab-canvas[data-ready] { height:100dvh; min-height:0; overflow:clip; }
@@ -90,13 +89,6 @@ const ratio = 16 / 9
   .lab-canvas[data-ready] .lab-tile a:hover h2,.lab-canvas[data-ready] .lab-tile a:focus-visible h2 { opacity:1; transform:translateY(0); }
   .lab-canvas[data-ready] .lab-field[data-dragging] h2 { opacity:0; }
   .lab-canvas[data-ready] .lab-field[data-dragging] .lab-image img { filter:grayscale(1) brightness(.9); }
-  @media (pointer:fine) and (prefers-reduced-motion:no-preference) {
-    .lab-canvas[data-ready] .lab-field,.lab-canvas[data-ready] .lab-field * { cursor:none!important; }
-    .lab-canvas[data-ready] .lab-cursor { display:block; position:absolute; pointer-events:none; top:0; left:0; width:14px; height:14px; margin:-7px 0 0 -7px; background:#fff; border-radius:50%; mix-blend-mode:difference; z-index:5; opacity:0; transition:width .2s,height .2s,margin .2s,opacity .15s; will-change:transform; }
-    .lab-canvas[data-ready] .lab-field[data-cursor-active] .lab-cursor { opacity:1; }
-    .lab-canvas[data-ready] .lab-field[data-cursor-on-tile] .lab-cursor { width:36px;height:36px;margin:-18px 0 0 -18px; }
-    .lab-canvas[data-ready] .lab-field[data-dragging] .lab-cursor { width:26px;height:26px;margin:-13px 0 0 -13px; }
-  }
   @media (pointer:coarse) { .lab-desktop{display:none}.lab-touch{display:inline} .lab-canvas[data-ready] .lab-image img { filter:none; } .lab-canvas[data-ready] .lab-tile h2 { opacity:1; transform:none; } }
   @media (max-width:600px) {
     .lab-caption { top:90px; left:16px; }
