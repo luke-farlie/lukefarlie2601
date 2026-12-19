@@ -21,26 +21,31 @@ function mount(){
   const out=root.querySelector<HTMLButtonElement>('[data-lab-out]')!
   const reset=root.querySelector<HTMLButtonElement>('[data-lab-reset]')!
   const plus=root.querySelector<HTMLButtonElement>('[data-lab-in]')!
+  const modeButtons=Array.from(root.querySelectorAll<HTMLButtonElement>('[data-lab-mode]'))
+  const cursor=root.querySelector<HTMLElement>('[data-lab-cursor]')
+  let mode:'explore'|'list'='explore'
+  let listCursor=.5
+  let animations:Animation[]=[]
   const events=new AbortController(),signal=events.signal
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const count=elements.length,rows=Math.max(1,Math.round(Math.sqrt(count*.85))),cols=Math.ceil(count/rows)
-  const periodX=Math.max(440,cols*440),periodY=rows*334
+  const periodX=Math.max(448,cols*448),periodY=rows*350
   const tiles:Tile[]=[]
   let index=0
   for(let row=0;row<rows;row++){
     const rowCount=Math.floor(count/rows)+(row<count%rows?1:0)
     for(let col=0;col<rowCount;col++){
       const el=elements[index]
-      const width=[352,318,390,336,374,358,328][index%7]
-      const stagger=(row%2?27:-17)+[0,25,-25,16,-10][col%5]
-      const x=(col+.5)*periodX/rowCount+(row%2?periodX/rowCount*.15:0)
-      const y=(row+.5)*334+stagger
+      const width=[286,258,326,294,342,264,310][index%7]
+      const stagger=(row%2?29:-22)+[14,51,-50,32,-22][col%5]
+      const x=(col+.5)*periodX/rowCount+(row%2?periodX/rowCount*.20:0)+[12,-22,36,-15,26][col%5]
+      const y=(row+.5)*350+stagger
       el.style.width=width+'px'
       tiles.push({el,x:mod(x,periodX),y:mod(y,periodY),width,height:width*9/16+42,copies:new Map()})
       index++
     }
   }
-  let w=1,h=1,home=1,zoom=1,cameraX=periodX*.42,cameraY=periodY*.31
+  let w=1,h=1,home=1,zoom=1,cameraX=periodX*.42,cameraY=periodY*.35
   let raf=0,last=0,vx=0,vy=0,coasting=false
   let dragging=false,suppressUntil=0,lastMove=0
   const pointers=new Map<number,Point>()
@@ -48,19 +53,25 @@ function mount(){
   const local=(p:Point):Point=>{const r=field.getBoundingClientRect();return {x:p.x-r.left,y:p.y-r.top}}
   const boundCamera=()=>{cameraX=mod(cameraX,periodX);cameraY=mod(cameraY,periodY)}
   const minZoom=()=>home*.55,maxZoom=()=>home*1.85
-  const place=(el:HTMLLIElement,t:Tile,x:number,y:number)=>{
-    el.style.transform='translate3d('+((x-t.width*zoom/2).toFixed(2))+'px,'+((y-t.height*zoom/2).toFixed(2))+'px,0) scale('+zoom.toFixed(4)+')'
+  const listWidth=()=>w<600?Math.min(272,w*.72):clamp(w*.205,248,320)
+  const listPitch=()=>listWidth()+18
+  const place=(el:HTMLLIElement,t:Tile,x:number,y:number,scale:number)=>{
+    el.style.transform='translate3d('+((x-t.width*scale/2).toFixed(2))+'px,'+((y-t.height*scale/2).toFixed(2))+'px,0) scale('+scale.toFixed(4)+')'
+  }
+  function geometry(t:Tile,index:number){
+    if(mode==='list')return {x:w/2+wrap(index+.5-listCursor,count)*listPitch(),y:h*.48,scale:listWidth()/t.width}
+    return {x:w/2+wrap(t.x-cameraX,periodX)*zoom,y:h/2+wrap(t.y-cameraY,periodY)*zoom,scale:zoom}
   }
   function render(){
-    const pw=periodX*zoom,ph=periodY*zoom
-    for(const t of tiles){
-      const x=w/2+wrap(t.x-cameraX,periodX)*zoom,y=h/2+wrap(t.y-cameraY,periodY)*zoom
-      place(t.el,t,x,y)
+    const isList=mode==='list',pw=isList?count*listPitch():periodX*zoom,ph=periodY*zoom
+    for(let index=0;index<tiles.length;index++){
+      const t=tiles[index],{x,y,scale}=geometry(t,index)
+      place(t.el,t,x,y,scale)
       // Search only repeat instances intersecting the viewport plus a small
       // overscan, not a huge permanent tiled DOM.
-      const marginX=t.width*zoom/2+80,marginY=t.height*zoom/2+80
+      const marginX=t.width*scale/2+80,marginY=t.height*scale/2+80
       const i0=Math.ceil((-marginX-x)/pw),i1=Math.floor((w+marginX-x)/pw)
-      const j0=Math.ceil((-marginY-y)/ph),j1=Math.floor((h+marginY-y)/ph)
+      const j0=isList?0:Math.ceil((-marginY-y)/ph),j1=isList?0:Math.floor((h+marginY-y)/ph)
       const keep=new Set<string>()
       for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
         if(!i&&!j)continue
@@ -73,7 +84,7 @@ function mount(){
           clone.querySelector('a')?.setAttribute('tabindex','-1')
           list!.appendChild(clone);t.copies.set(key,clone)
         }
-        place(clone,t,x+i*pw,y+j*ph)
+        place(clone,t,x+i*pw,y+j*ph,scale)
       }
       for(const [key,clone] of t.copies)if(!keep.has(key)){clone.remove();t.copies.delete(key)}
     }
@@ -81,9 +92,11 @@ function mount(){
     out.disabled=zoom<=minZoom()+.001;plus.disabled=zoom>=maxZoom()-.001
   }
   function pan(dx:number,dy:number){
+    if(mode==='list'){listCursor=mod(listCursor-dx/listPitch(),count);return}
     cameraX-=dx/zoom;cameraY-=dy/zoom;boundCamera()
   }
   function zoomTo(next:number,x=w/2,y=h/2){
+    if(mode==='list')return
     next=clamp(next,minZoom(),maxZoom())
     cameraX+=(x-w/2)*(1/zoom-1/next)
     cameraY+=(y-h/2)*(1/zoom-1/next)
@@ -102,15 +115,40 @@ function mount(){
   }
   function schedule(){if(!raf)raf=requestAnimationFrame(tick)}
   function stop(){coasting=false;vx=vy=0;last=0}
+  function cancelAnimations(){for(const animation of animations)animation.cancel();animations=[]}
+  function changeMode(next:'explore'|'list'){
+    if(next===mode)return
+    stop();if(raf){cancelAnimationFrame(raf);raf=0}
+    const oldTransforms=tiles.map(t=>getComputedStyle(t.el).transform)
+    // Anchor the new view on the artwork nearest the centre of the old one.
+    const anchor=tiles.reduce((best,t,i)=>{
+      const a=geometry(t,i),b=geometry(tiles[best],best)
+      return Math.hypot(a.x-w/2,a.y-h/2)<Math.hypot(b.x-w/2,b.y-h/2)?i:best
+    },0)
+    cancelAnimations()
+    for(const t of tiles){for(const clone of t.copies.values())clone.remove();t.copies.clear()}
+    if(next==='list')listCursor=anchor+.5
+    else {cameraX=tiles[anchor].x;cameraY=tiles[anchor].y;boundCamera()}
+    mode=next;root!.dataset.view=mode
+    field!.setAttribute('aria-label',mode==='list'?'Looping horizontal list of Lab experiments':'Infinite canvas of Lab experiments')
+    for(const button of modeButtons)button.setAttribute('aria-pressed',String(button.dataset.labMode===mode))
+    render()
+    if(reduced.matches)return
+    for(let i=0;i<tiles.length;i++){
+      const t=tiles[i]
+      animations.push(t.el.animate([{transform:oldTransforms[i]},{transform:t.el.style.transform}],{duration:720,easing:'cubic-bezier(.19,1,.22,1)'}))
+      for(const clone of t.copies.values())animations.push(clone.animate([{opacity:0},{opacity:1}],{duration:480,delay:180,easing:'ease-out',fill:'backwards'}))
+    }
+  }
   function resize(){
     const old=home
     w=Math.max(1,field!.clientWidth);h=Math.max(1,field!.clientHeight)
-    home=w<600?.72:w<900?.84:1
+    home=w<600?.80:w<900?.88:1
     zoom=clamp(zoom*home/old,minZoom(),maxZoom())
     render()
   }
   function resetView(){
-    stop();zoom=home;cameraX=periodX*.42;cameraY=periodY*.31;schedule()
+    stop();cancelAnimations();zoom=home;cameraX=periodX*.42;cameraY=periodY*.35;schedule()
   }
   function startDrag(){
     dragging=true;field!.setAttribute('data-dragging','')
@@ -118,7 +156,7 @@ function mount(){
   field.addEventListener('pointerdown',e=>{
     if(e.pointerType==='mouse'&&e.button!==0&&e.button!==1)return
     if(!pointers.size){
-      stop();dragging=false;suppressUntil=0;down={x:e.clientX,y:e.clientY};lastMove=performance.now()
+      stop();cancelAnimations();dragging=false;suppressUntil=0;down={x:e.clientX,y:e.clientY};lastMove=performance.now()
     }
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})
     if(pointers.size>1){startDrag();vx=vy=0}
@@ -135,13 +173,13 @@ function mount(){
       const a=old[0],b=old[1],c=next[0],d=next[1]
       const m0={x:(a.x+b.x)/2,y:(a.y+b.y)/2},m1={x:(c.x+d.x)/2,y:(c.y+d.y)/2}
       const dist0=Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),dist1=Math.hypot(c.x-d.x,c.y-d.y)
-      const pivot=local(m0);zoomTo(zoom*dist1/dist0,pivot.x,pivot.y);pan(m1.x-m0.x,m1.y-m0.y)
+      const pivot=local(m0);if(mode==='explore')zoomTo(zoom*dist1/dist0,pivot.x,pivot.y);pan(m1.x-m0.x,m1.y-m0.y)
       startDrag();vx=vy=0;schedule();return
     }
     if(!dragging&&down&&Math.hypot(p.x-down.x,p.y-down.y)>4)startDrag()
     if(!dragging)return
     const dx=p.x-previous.x,dy=p.y-previous.y,now=performance.now(),dt=Math.max(8,Math.min(70,now-lastMove))
-    pan(dx,dy);vx=vx*.35+clamp(dx/dt,-2.7,2.7)*.65;vy=vy*.35+clamp(dy/dt,-2.7,2.7)*.65;lastMove=now;schedule()
+    pan(dx,dy);vx=vx*.35+clamp(dx/dt,-2.7,2.7)*.65;vy=mode==='list'?0:vy*.35+clamp(dy/dt,-2.7,2.7)*.65;lastMove=now;schedule()
   },{signal})
   function release(e:PointerEvent){
     if(!pointers.has(e.pointerId))return
@@ -160,18 +198,27 @@ function mount(){
   field.addEventListener('dragstart',e=>e.preventDefault(),{signal})
   field.addEventListener('click',e=>{if(dragging||(e.detail!==0&&performance.now()<suppressUntil)){e.preventDefault();e.stopImmediatePropagation()}},{capture:true,signal})
   field.addEventListener('wheel',e=>{
-    e.preventDefault();stop()
+    e.preventDefault();stop();cancelAnimations()
     const factor=e.deltaMode===1?16:e.deltaMode===2?h:1
     const dx=e.deltaX*factor,dy=e.deltaY*factor
-    if(!e.ctrlKey&&!e.metaKey&&(e.shiftKey||Math.abs(dx)>Math.abs(dy)*.6)){pan(-(dx||dy),e.shiftKey?0:-dy)}
+    if(mode==='list')pan(-(Math.abs(dx)>Math.abs(dy)?dx:dy),0)
+    else if(!e.ctrlKey&&!e.metaKey&&(e.shiftKey||Math.abs(dx)>Math.abs(dy)*.6)){pan(-(dx||dy),e.shiftKey?0:-dy)}
     else {const p=local({x:e.clientX,y:e.clientY});zoomTo(zoom*Math.exp(-clamp(dy,-250,250)*.0018),p.x,p.y)}
     schedule()
   },{passive:false,signal})
-  out.addEventListener('click',()=>{stop();zoomTo(zoom/1.18);schedule()},{signal})
-  plus.addEventListener('click',()=>{stop();zoomTo(zoom*1.18);schedule()},{signal})
+  for(const button of modeButtons)button.addEventListener('click',()=>changeMode(button.dataset.labMode==='list'?'list':'explore'),{signal})
+  out.addEventListener('click',()=>{stop();cancelAnimations();zoomTo(zoom/1.18);schedule()},{signal})
+  plus.addEventListener('click',()=>{stop();cancelAnimations();zoomTo(zoom*1.18);schedule()},{signal})
   reset.addEventListener('click',resetView,{signal})
   field.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey)return
+    if(mode==='list'){
+      if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(e.key))return
+      stop();cancelAnimations()
+      if(e.key==='Home')listCursor=.5
+      else pan(['ArrowLeft','ArrowUp'].includes(e.key)?listPitch():-listPitch(),0)
+      e.preventDefault();schedule();return
+    }
     switch(e.key){
       case 'ArrowLeft':stop();pan(100,0);break
       case 'ArrowRight':stop();pan(-100,0);break
@@ -189,14 +236,25 @@ function mount(){
     if(!link.matches('a:focus-visible'))return
     const t=tiles.find(t=>t.el.contains(link))
     if(!t)return
-    const x=w/2+wrap(t.x-cameraX,periodX)*zoom,y=h/2+wrap(t.y-cameraY,periodY)*zoom
-    const halfW=t.width*zoom/2,halfH=t.height*zoom/2
-    if(x-halfW<12||x+halfW>w-12||y-halfH<100||y+halfH>h-80){stop();cameraX=t.x;cameraY=t.y;render()}
+    const index=tiles.indexOf(t),{x,y,scale}=geometry(t,index)
+    const halfW=t.width*scale/2,halfH=t.height*scale/2
+    if(x-halfW<12||x+halfW>w-12||y-halfH<100||y+halfH>h-80){
+      stop();cancelAnimations();if(mode==='list')listCursor=index+.5;else{cameraX=t.x;cameraY=t.y}render()
+    }
   },{signal})
+  if(cursor){
+    field.addEventListener('pointermove',e=>{
+      if(e.pointerType!=='mouse')return
+      const p=local({x:e.clientX,y:e.clientY});cursor.style.transform='translate3d('+p.x+'px,'+p.y+'px,0)'
+      field.setAttribute('data-cursor-active','')
+      field.toggleAttribute('data-cursor-on-tile',!!(e.target as Element).closest('.lab-tile a'))
+    },{signal})
+    field.addEventListener('pointerleave',()=>{field.removeAttribute('data-cursor-active');field.removeAttribute('data-cursor-on-tile')},{signal})
+  }
   root.setAttribute('data-ready','')
   resize()
   const observer=new ResizeObserver(resize);observer.observe(field)
-  dispose=()=>{events.abort();observer.disconnect();if(raf)cancelAnimationFrame(raf);for(const t of tiles)for(const clone of t.copies.values())clone.remove();root.removeAttribute('data-ready')}
+  dispose=()=>{events.abort();observer.disconnect();cancelAnimations();if(raf)cancelAnimationFrame(raf);for(const t of tiles)for(const clone of t.copies.values())clone.remove();root.removeAttribute('data-ready')}
 }
 mount()
 document.addEventListener('astro:page-load',mount)
