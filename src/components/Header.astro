@@ -95,10 +95,15 @@ const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWi
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let activeBrand: HTMLElement | null = null;
   let animation: AnimationItem | null = null;
+  let interactions: AbortController | null = null;
+  let playing = false;
   let generation = 0;
 
   function destroyLogo() {
     generation++;
+    interactions?.abort();
+    interactions = null;
+    playing = false;
     animation?.destroy();
     animation = null;
     activeBrand?.removeAttribute('data-animation-ready');
@@ -115,13 +120,39 @@ const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWi
 
     activeBrand = brand;
     const run = generation;
+    const controller = new AbortController();
+    interactions = controller;
+    let pending = false;
+
+    const playOnce = () => {
+      if (run !== generation || reducedMotion.matches || document.hidden || playing) return;
+      if (!animation || !brand.hasAttribute('data-animation-ready')) {
+        pending = true;
+        return;
+      }
+      pending = false;
+      playing = true;
+      // Skip the initial and final idle holds for snappy hover feedback.
+      // Frame 12 and frame 65 both show the exact resting L. mark.
+      animation.playSegments([12, 66], true);
+    };
+
+    brand.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'mouse' || (event.pointerType === 'pen' && event.buttons === 0)) {
+        playOnce();
+      }
+    }, { signal: controller.signal });
+    brand.addEventListener('focus', () => {
+      if (brand.matches(':focus-visible')) playOnce();
+    }, { signal: controller.signal });
+
     try {
       const { default: lottie } = await import('lottie-web/build/player/lottie_light');
       if (run !== generation || !brand.isConnected || reducedMotion.matches) return;
       const player = lottie.loadAnimation({
         container: mount,
         renderer: 'svg',
-        loop: true,
+        loop: false,
         autoplay: false,
         path: '/animations/lf-monogram.json',
         rendererSettings: { preserveAspectRatio: 'xMidYMid meet' }
@@ -131,7 +162,15 @@ const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWi
         if (run !== generation || !brand.isConnected) return;
         player.goToAndStop(0, true);
         brand.setAttribute('data-animation-ready', '');
-        if (!document.hidden) player.play();
+        if (pending || brand.matches(':focus-visible') ||
+            (window.matchMedia('(any-hover: hover)').matches && brand.matches(':hover'))) {
+          playOnce();
+        }
+      });
+      player.addEventListener('complete', () => {
+        if (run !== generation) return;
+        playing = false;
+        player.goToAndStop(0, true);
       });
       player.addEventListener('data_failed', () => {
         if (run === generation) destroyLogo();
@@ -145,7 +184,7 @@ const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWi
   document.addEventListener('astro:before-swap', destroyLogo);
   reducedMotion.addEventListener('change', initLogo);
   document.addEventListener('visibilitychange', () => {
-    if (!animation || !activeBrand?.hasAttribute('data-animation-ready')) return;
+    if (!animation || !playing || !activeBrand?.hasAttribute('data-animation-ready')) return;
     if (document.hidden) animation.pause();
     else if (!reducedMotion.matches) animation.play();
   });
